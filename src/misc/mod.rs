@@ -4,6 +4,7 @@ pub mod b23tv;
 pub mod buvid;
 mod client;
 pub mod emote;
+pub mod fingerprint;
 pub mod gaia;
 pub mod media;
 pub mod params;
@@ -18,6 +19,7 @@ pub use emote::{
     EmoteBusiness, EmoteItem, EmotePackage, EmotePackageDetail, EmotePackageMutationParams,
     EmotePackageParams, EmotePanel, EmotePanelParams,
 };
+pub use fingerprint::{dm_img_query_pairs, gen_buvid_fp};
 pub use gaia::{
     DynamicEntrance, GaiaActivateBuvidPayload, GaiaVgateRegisterParams, GaiaVgateValidateParams,
 };

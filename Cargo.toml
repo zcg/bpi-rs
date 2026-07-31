@@ -103,6 +103,7 @@ chrono = { version = "0.4", features = ["clock", "serde"] }
 bytes = { version = "1.8" }
 
 md5 = { version = "0.8" } # wbi
+murmur3 = "0.5" # buvid 指纹
 
 base64 = { version = "0.22" }
 hmac = "0.12"

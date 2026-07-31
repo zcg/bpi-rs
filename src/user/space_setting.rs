@@ -22,6 +22,8 @@ const MASTERPIECE_ADD_ENDPOINT: &str = "https://api.bilibili.com/x/space/masterp
 const MASTERPIECE_CANCEL_ENDPOINT: &str = "https://api.bilibili.com/x/space/masterpiece/cancel";
 const ACC_TAGS_ENDPOINT: &str = "https://api.bilibili.com/x/space/acc/tags";
 const ACC_TAGS_SET_ENDPOINT: &str = "https://api.bilibili.com/x/space/acc/tags/set";
+const RESERVATION_ENDPOINT: &str = "https://api.bilibili.com/x/space/reservation";
+const TAG_SUB_LIST_ENDPOINT: &str = "https://api.bilibili.com/x/space/tag/sub/list";
 
 /// 置顶视频与代表作共用的稿件摘要。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -480,6 +482,25 @@ impl<'a> UserClient<'a> {
             .send_bpi_optional_payload::<serde_json::Value>("user.set_space_tags")
             .await
             .map(|_| ())
+    }
+
+    /// 获取用户空间的预约列表。
+    pub async fn space_reservations(&self, mid: Mid) -> BpiResult<serde_json::Value> {
+        self.client
+            .get(RESERVATION_ENDPOINT)
+            .with_bilibili_headers()
+            .query(&[("mid", mid.to_string())])
+            .send_bpi_payload("user.space_reservations")
+            .await
+    }
+
+    /// 获取用户关注的 TAG / 话题列表（需要登录）。
+    pub async fn tag_sub_list(&self) -> BpiResult<serde_json::Value> {
+        self.client
+            .get(TAG_SUB_LIST_ENDPOINT)
+            .with_bilibili_headers()
+            .send_bpi_payload("user.tag_sub_list")
+            .await
     }
 }
 

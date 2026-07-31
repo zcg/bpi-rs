@@ -20,6 +20,7 @@ const RELATION_QUERY_ENDPOINT: &str = "https://api.bilibili.com/x/relation";
 const REPORT_MEMBER_ENDPOINT: &str = "https://space.bilibili.com/ajax/report/add";
 const UP_REALNAME_ENDPOINT: &str = "https://api.bilibili.com/x/member/app/up/realname";
 const FACE_UPDATE_ENDPOINT: &str = "https://api.bilibili.com/x/member/web/face/update";
+const MEMBER_UPDATE_ENDPOINT: &str = "https://api.bilibili.com/x/member/web/update";
 
 /// `/x/space/setting/app` 返回的载荷。
 ///
@@ -315,6 +316,31 @@ impl<'a> UserClient<'a> {
             ])
             .send_bpi_payload("user.up_realname")
             .await
+    }
+
+    /// 修改当前账号的个人信息。
+    ///
+    /// 支持修改昵称、签名、性别等，传入的字段才会被更新。
+    pub async fn update_profile(&self, fields: &[(&'static str, String)]) -> BpiResult<()> {
+        if fields.is_empty() {
+            return Err(BpiError::invalid_parameter(
+                "fields",
+                "at least one field is required",
+            ));
+        }
+        let csrf = self.client.csrf()?;
+
+        let mut pairs: Vec<(&'static str, String)> = Vec::new();
+        pairs.extend(fields.iter().map(|(key, value)| (*key, value.clone())));
+        pairs.push(("csrf", csrf));
+
+        self.client
+            .post(MEMBER_UPDATE_ENDPOINT)
+            .with_bilibili_headers()
+            .form(&pairs)
+            .send_bpi_optional_payload::<serde_json::Value>("user.update_profile")
+            .await
+            .map(|_| ())
     }
 
     /// 修改当前账号的头像。

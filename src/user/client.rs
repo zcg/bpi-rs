@@ -1,4 +1,5 @@
-use crate::{BilibiliRequest, BpiClient, BpiResult};
+use crate::ids::Mid;
+use crate::{BilibiliRequest, BpiClient, BpiError, BpiResult};
 
 use super::model::{
     UserAlbumCount, UserBangumiFollowList, UserBatchCard, UserBatchInfo, UserCardProfile,
@@ -13,6 +14,7 @@ use super::params::{
 };
 
 const ALBUM_COUNT_ENDPOINT: &str = "https://api.vc.bilibili.com/link_draw/v1/doc/upload_count";
+const ALBUM_LIST_ENDPOINT: &str = "https://api.vc.bilibili.com/link_draw/v1/doc/doc_list";
 const BANGUMI_FOLLOW_LIST_ENDPOINT: &str = "https://api.bilibili.com/x/space/bangumi/follow/list";
 const CARD_ENDPOINT: &str = "https://api.bilibili.com/x/web-interface/card";
 const CARDS_ENDPOINT: &str = "https://api.vc.bilibili.com/account/v1/user/cards";
@@ -153,6 +155,39 @@ impl<'a> UserClient<'a> {
             .get(ALBUM_COUNT_ENDPOINT)
             .query(&params.query_pairs())
             .send_bpi_payload("user.album_count")
+            .await
+    }
+
+    /// 获取用户的相簿列表。
+    ///
+    /// `page_num` 与 `page_size` 控制分页（默认第 1 页、每页 30 条）。
+    pub async fn album_list(
+        &self,
+        uid: Mid,
+        page_num: u32,
+        page_size: u32,
+    ) -> BpiResult<serde_json::Value> {
+        if page_num == 0 {
+            return Err(BpiError::invalid_parameter(
+                "page_num",
+                "page must be positive",
+            ));
+        }
+        if page_size == 0 {
+            return Err(BpiError::invalid_parameter(
+                "page_size",
+                "page size must be positive",
+            ));
+        }
+
+        self.client
+            .get(ALBUM_LIST_ENDPOINT)
+            .query(&[
+                ("uid", uid.to_string()),
+                ("page_num", page_num.to_string()),
+                ("page_size", page_size.to_string()),
+            ])
+            .send_bpi_payload("user.album_list")
             .await
     }
 

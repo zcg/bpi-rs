@@ -15,6 +15,8 @@ const TAG_MEMBERS_ENDPOINT: &str = "https://api.bilibili.com/x/relation/tag";
 const SPECIAL_ADD_ENDPOINT: &str = "https://api.bilibili.com/x/relation/tag/special/add";
 const SPECIAL_DEL_ENDPOINT: &str = "https://api.bilibili.com/x/relation/tag/special/del";
 const TAGS_UPDATE_SORT_ENDPOINT: &str = "https://api.bilibili.com/x/relation/tags/update_sort";
+const SPECIAL_LIST_ENDPOINT: &str = "https://api.bilibili.com/x/relation/tag/special";
+const USER_TAG_ENDPOINT: &str = "https://api.bilibili.com/x/relation/tag/user";
 
 /// `/x/relation/blacks` 返回的载荷。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -253,6 +255,25 @@ impl<'a> UserClient<'a> {
             .send_bpi_optional_payload::<serde_json::Value>("user.sort_tags")
             .await
             .map(|_| ())
+    }
+
+    /// 获取当前账号的特别关注列表。
+    pub async fn special_follow_list(&self) -> BpiResult<Vec<UserFollowing>> {
+        self.client
+            .get(SPECIAL_LIST_ENDPOINT)
+            .with_bilibili_headers()
+            .send_bpi_payload("user.special_follow_list")
+            .await
+    }
+
+    /// 查询目标用户被分在了哪个关注分组。
+    pub async fn user_tag(&self, mid: Mid) -> BpiResult<serde_json::Value> {
+        self.client
+            .get(USER_TAG_ENDPOINT)
+            .with_bilibili_headers()
+            .query(&[("mid", mid.to_string())])
+            .send_bpi_payload("user.user_tag")
+            .await
     }
 }
 

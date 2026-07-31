@@ -3,6 +3,7 @@
 pub mod client;
 pub mod danmaku;
 pub mod emoticons;
+pub mod extra;
 pub mod feed;
 pub mod follow_up_live;
 pub mod gift;
@@ -24,6 +25,11 @@ pub mod silent_user_manage;
 pub mod user;
 
 pub use client::LiveClient;
+pub use extra::{
+    LiveFansMedalPanelParams, LiveFollowedAnchorParams, LiveGiftBagItem, LiveGiftBagList,
+    LiveGiftConfigParams, LiveHalfInitialParams, LiveOnlineGoldRankParams, LiveRoomRankParams,
+    LiveTabRoomGiftParams, LiveUserGuardsParams,
+};
 pub use feed::{
     LiveFavTagParams, LiveFeedIndexParams, LiveSearchKind, LiveSearchParams, LiveSecondListParams,
 };
