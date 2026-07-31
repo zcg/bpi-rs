@@ -12,6 +12,13 @@
 - `BilibiliRequest`：`reqwest::RequestBuilder` 的发送/解码 helper。
 - `Account` / `AccountProfile`：结构化登录态。
 
+## API 快速查阅
+
+需要查找某个 API 的调用方式时，**优先查阅 `docs/agent-api-index.md`**（由
+`target/cmp/gen_api_doc.py` 从源码自动提取生成）：按模块列出全部公开方法的
+函数名、HTTP 方法、endpoint URL 与一句话用途，无需翻阅源码。
+契约驱动的接口细节（风险分类、契约路径、Rust 模型）见 `docs/api-index.md`。
+
 ## 常用命令
 
 默认验证应保持离线、稳定、无账号副作用。
