@@ -61,6 +61,9 @@ pub mod opus;
 #[cfg(feature = "search")]
 pub mod search;
 
+#[cfg(feature = "sponsorblock")]
+pub mod sponsorblock;
+
 #[cfg(feature = "user")]
 pub mod user;
 

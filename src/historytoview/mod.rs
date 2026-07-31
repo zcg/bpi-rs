@@ -3,10 +3,15 @@
 mod client;
 pub mod history;
 pub mod params;
+pub mod search;
 pub mod toview;
 
 pub use client::HistoryToViewClient;
 pub use params::{
     HistoryBusiness, HistoryDeleteParams, HistoryListParams, HistoryListType,
     HistoryShadowSetParams, ToViewAddParams, ToViewDeleteParams,
+};
+pub use search::{
+    HistorySearchData, HistorySearchParams, ToViewBatchDeleteParams, ToViewListParams,
+    ToViewTransferParams,
 };

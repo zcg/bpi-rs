@@ -38,6 +38,7 @@ full = [
   "note",
   "opus",
   "search",
+  "sponsorblock",
   "user",
   "video",
   "video_ranking",
@@ -66,6 +67,7 @@ misc = []
 note = []
 opus = []
 search = []
+sponsorblock = []
 user = []
 video = []
 video_ranking = []

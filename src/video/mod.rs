@@ -8,12 +8,15 @@ pub mod client;
 pub mod collection;
 pub mod info;
 pub mod interact_video;
+pub mod interaction;
 pub mod model;
 pub mod online;
 pub mod params;
 pub mod pbp;
+pub mod playback;
 pub mod player;
 pub mod recommend;
+pub mod relation;
 pub mod report;
 pub mod snapshot;
 pub mod summary;
@@ -34,11 +37,24 @@ pub use collection::{
     VideoCollectionSeasonsSeriesParams, VideoCollectionSeriesArchivesParams,
     VideoCollectionSeriesInfoParams,
 };
+pub use interaction::{
+    VideoCollectionDealParams, VideoCollectionDealResult, VideoFavouredParams, VideoFavouredStatus,
+    VideoFeedDislikeParams, VideoFeedIndexAppParams, VideoHasLikeParams, VideoShareParams,
+    VideoTripleParams, VideoTripleResult,
+};
 pub use model::{VideoDetail, VideoOwner, VideoPage, VideoRelated, VideoStat, VideoTag, VideoView};
 pub use params::{
     InteractiveVideoInfoParams, VideoAiSummaryParams, VideoDescParams, VideoDetailParams,
     VideoHomepageRecommendationsParams, VideoId, VideoOnlineTotalParams, VideoPageListParams,
     VideoPlayUrlParams, VideoPlayerInfoParams, VideoRelatedParams, VideoTagsParams,
     VideoViewParams,
+};
+pub use playback::{
+    TvPlayUrlKind, TvPlayUrlParams, VideoAppealControl, VideoAppealParams, VideoAppealTag,
+    VideoClickParams, VideoCoverPreviewParams, VideoHeartbeatParams, VideoProgressBarData,
+    VideoProgressBarEvents, VideoProgressBarParams, VideoShot, VideoShotParams,
+};
+pub use relation::{
+    PgcEpisodeCommunity, PgcEpisodeCommunityParams, VideoRelationParams, VideoRelationStatus,
 };
 pub use report::VideoWatchProgressParams;

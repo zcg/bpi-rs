@@ -15,6 +15,7 @@ pub mod music_list;
 pub mod musicstream_url;
 pub mod params;
 pub mod rank;
+pub mod space;
 pub mod status_number;
 
 pub use client::AudioClient;
@@ -24,3 +25,4 @@ pub use params::{
     AudioRankPeriodParams, AudioSongParams, AudioStreamUrlParams, AudioStreamUrlWebParams,
 };
 pub use rank::AudioRankSubscribeParams;
+pub use space::{AudioSpaceList, AudioSpaceListParams};

@@ -12,10 +12,15 @@ mod client;
 pub mod info;
 mod models;
 pub mod params;
+pub mod up_articles;
 pub mod view;
 
 pub use client::ArticleClient;
 pub use params::{
     ArticleArticlesInfoParams, ArticleCardsParams, ArticleCoinParams, ArticleFavoriteParams,
     ArticleInfoParams, ArticleLikeParams, ArticleViewParams,
+};
+pub use up_articles::{
+    ArticleSpaceList, ArticleSpaceListParams, ArticleSpaceSort, ArticleUpLists,
+    ArticleUpListsParams,
 };

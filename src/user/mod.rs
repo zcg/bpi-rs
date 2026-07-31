@@ -10,13 +10,16 @@ pub mod medals;
 pub mod model;
 pub mod official_role;
 pub mod params;
+pub mod privacy;
 pub mod register;
 pub mod relation;
 pub mod search;
 pub mod space;
+pub mod space_setting;
 pub mod status_number;
 
 pub use client::UserClient;
+pub use contract::{UserContractAddParams, UserContractMessageParams};
 pub use model::{
     UserAlbumCount, UserBangumiFollow, UserBangumiFollowList, UserBangumiLatestEpisode,
     UserBangumiRating, UserBatchCard, UserBatchInfo, UserBatchVip, UserCardProfile,
@@ -35,9 +38,17 @@ pub use params::{
     UserSpaceNoticeParams, UserSpaceParams, UserUpStatParams, UserUploadedVideoOrder,
     UserUploadedVideosParams,
 };
+pub use privacy::{
+    UserRecentVideoParams, UserRelationDetail, UserRelationQueryParams, UserReportParams,
+    UserSpacePrivacyModifyParams, UserSpacePrivacySetting,
+};
 pub use relation::{
     ModifyRelationResponseData, RelationAction, RelationSource, UserGroupCreateParams,
     UserGroupDeleteParams, UserGroupMoveUsersParams, UserGroupUpdateParams, UserGroupUsersParams,
     UserModifyRelationParams,
 };
 pub use space::UserSpaceNoticeSetParams;
+pub use space_setting::{
+    UserFollowingsSearchParams, UserRelationPageParams, UserRelationsParams, UserSpaceArchive,
+    UserSpaceArchiveParams, UserSpaceMidParams, UserSpaceTagEntry, UserSpaceTagsParams,
+};

@@ -10,6 +10,7 @@
 
 pub mod client;
 pub mod follow;
+pub mod index;
 pub mod info;
 pub mod params;
 pub mod timeline;
@@ -17,6 +18,12 @@ pub mod videostream_url;
 
 pub use client::BangumiClient;
 pub use follow::BangumiFollowParams;
+pub use index::{
+    BangumiFollowStatus, BangumiFollowStatusParams, BangumiIndexParams, BangumiIndexResult,
+    BangumiRankParams, BangumiRankResult, BangumiReviewActionParams, BangumiReviewKind,
+    BangumiReviewList, BangumiReviewListParams, BangumiSeasonType, BangumiShortReviewParams,
+    BangumiUserStatus,
+};
 pub use params::{
     BangumiDetailId, BangumiDetailParams, BangumiInfoParams, BangumiSectionsParams,
     BangumiTimelineParams, BangumiVideoStreamId, BangumiVideoStreamParams,

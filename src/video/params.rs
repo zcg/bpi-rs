@@ -513,7 +513,7 @@ impl InteractiveVideoInfoParams {
     }
 }
 
-fn video_id_query_pairs(id: &VideoId) -> Vec<(&'static str, String)> {
+pub(crate) fn video_id_query_pairs(id: &VideoId) -> Vec<(&'static str, String)> {
     match id {
         VideoId::Aid(aid) => vec![("aid", aid.to_string())],
         VideoId::Bvid(bvid) => vec![("bvid", bvid.to_string())],

@@ -3,6 +3,7 @@
 pub mod client;
 pub mod danmaku;
 pub mod emoticons;
+pub mod feed;
 pub mod follow_up_live;
 pub mod gift;
 pub mod guard;
@@ -16,7 +17,28 @@ pub mod message_stream;
 pub mod recommend;
 pub mod redpocket;
 pub mod report;
+pub mod room_extra;
+pub mod room_play;
+pub mod sign;
 pub mod silent_user_manage;
 pub mod user;
 
 pub use client::LiveClient;
+pub use feed::{
+    LiveFavTagParams, LiveFeedIndexParams, LiveSearchKind, LiveSearchParams, LiveSecondListParams,
+};
+pub use room_extra::{
+    LiveContributionRank, LiveContributionRankParams, LiveDanmakuReportParams, LiveFeedbackParams,
+    LiveGuardCardParams, LiveH5RoomInfo, LiveLikeReportParams, LiveRoomIdParams,
+    LiveShieldUserParams, LiveSilentLevelParams, LiveSuperChatList, LiveSuperChatReportParams,
+    LiveUserInRoomInfo,
+};
+pub use room_play::{
+    LiveAnchorInRoom, LiveDanmakuHistory, LiveDanmakuHistoryParams, LiveHistoryDanmaku,
+    LiveMasterInfo, LiveMasterParams, LiveMasterProfile, LivePlayUrl, LivePlayUrlInfo,
+    LiveQualityDescription, LiveRoomBaseInfo, LiveRoomBaseInfoData, LiveRoomBaseInfoParams,
+    LiveRoomInfoOld, LiveRoomInit, LiveRoomInitParams, LiveRoomPlayInfo, LiveRoomPlayInfoParams,
+    LiveRoomStatus, LiveRoomStatusParams, LiveStreamCodec, LiveStreamCodecInfo, LiveStreamFormat,
+    LiveStreamFormatInfo, LiveStreamProtocol, LiveStreamProtocolInfo, LiveStreamUrlInfo,
+};
+pub use sign::{LiveLastMonthSignDays, LiveSignInfo, LiveUnbanParams};

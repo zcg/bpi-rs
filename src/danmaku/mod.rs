@@ -3,6 +3,7 @@
 pub mod action;
 pub mod client;
 pub mod danmaku_xml;
+pub mod filter;
 pub mod history;
 
 pub mod snapshot;
@@ -15,6 +16,9 @@ pub use action::{
 };
 pub use client::DanmakuClient;
 pub use danmaku_xml::DanmakuXmlListParams;
+pub use filter::{
+    DanmakuFilterKind, DanmakuFilterList, DanmakuFilterMutationParams, DanmakuFilterRule,
+};
 pub use history::DanmakuHistoryDatesParams;
 pub use snapshot::DanmakuSnapshotParams;
 pub use thumbup::DanmakuThumbupStatsParams;

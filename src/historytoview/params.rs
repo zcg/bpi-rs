@@ -182,7 +182,11 @@ impl HistoryDeleteParams {
     }
 
     pub(crate) fn form_pairs(&self, csrf: &str) -> Vec<(&'static str, String)> {
-        vec![("kid", self.kid.clone()), ("csrf", csrf.to_string())]
+        vec![
+            ("kid", self.kid.clone()),
+            ("jsonp", "jsonp".to_string()),
+            ("csrf", csrf.to_string()),
+        ]
     }
 }
 

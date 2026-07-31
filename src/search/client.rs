@@ -109,7 +109,10 @@ impl<'a> SearchClient<'a> {
 
     /// 获取默认 Web 搜索内容。
     pub async fn default(&self) -> BpiResult<DefaultSearchData> {
-        let signed_params = self.client.get_wbi_sign2(vec![("foo", "bar")]).await?;
+        let signed_params = self
+            .client
+            .sign_wbi_params([("web_location", "333.1365")])
+            .await?;
 
         self.client
             .get(DEFAULT_ENDPOINT)
