@@ -103,15 +103,16 @@ impl Account {
 
         Err(BpiError::invalid_parameter(
             "account",
-            "account requires DedeUserID, SESSDATA, bili_jct, and buvid3",
+            "account requires DedeUserID, SESSDATA, and bili_jct",
         ))
     }
 
+    /// 登录态完整性：DedeUserID + SESSDATA + bili_jct 三者必需。
+    ///
+    /// `buvid3` 是游客 cookie，扫码登录响应不含它（B 站实际标准）——
+    /// 不参与登录态判定，缺失不影响已登录账号使用。
     pub fn is_complete(&self) -> bool {
-        !self.dede_user_id.is_empty()
-            && !self.sessdata.is_empty()
-            && !self.bili_jct.is_empty()
-            && !self.buvid3.is_empty()
+        !self.dede_user_id.is_empty() && !self.sessdata.is_empty() && !self.bili_jct.is_empty()
     }
 
     pub fn load_profile_from_path(
@@ -256,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn complete_account_requires_login_cookie_csrf_and_buvid() -> Result<(), BpiError> {
+    fn complete_account_requires_login_cookie_and_csrf() -> Result<(), BpiError> {
         let account = Account::from_cookie_header(
             "DedeUserID=42; SESSDATA=session; bili_jct=csrf; buvid3=buvid",
         )?;

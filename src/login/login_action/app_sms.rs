@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::login::LoginClient;
+use crate::sign::app::AppSigner;
 use crate::{BilibiliRequest, BpiError, BpiResult};
 
 const APP_SMS_SEND_ENDPOINT: &str = "https://passport.bilibili.com/x/passport-login/sms/send";
@@ -72,6 +73,50 @@ impl AppSignParams {
         };
         validate_app_sign(&params.appkey, params.ts, &params.sign)?;
         Ok(params)
+    }
+
+    /// 使用给定 appkey 与 ts 创建占位签名，供参数 builder 组装后
+    /// 调用 [`sign_with`](Self::sign_with) 自动签名使用。
+    ///
+    /// `sign` 以 `"0"` 占位以满足各参数构造的必填校验，真正的签名由
+    /// [`sign_with`](Self::sign_with) 基于完整参数集计算后替换。
+    pub fn placeholder(appkey: impl Into<String>, ts: u64) -> Self {
+        Self {
+            appkey: appkey.into(),
+            ts,
+            sign: "0".to_string(),
+        }
+    }
+
+    /// 使用 [`AppSigner`] 与给定参数集自动生成签名三件套。
+    ///
+    /// `ts` 取当前时间戳；需要固定时间戳时使用 [`Self::generate_at`]。
+    ///
+    /// # Errors
+    ///
+    /// 参数集为空或签名器校验失败时返回 [`BpiError`]。
+    pub fn generate<I, K, V>(signer: &AppSigner, params: I) -> BpiResult<Self>
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: AsRef<str>,
+        V: AsRef<str>,
+    {
+        Self::generate_at(signer, params, AppSigner::now())
+    }
+
+    /// 使用 [`AppSigner`] 与给定参数集在指定时间戳下自动生成签名三件套。
+    ///
+    /// # Errors
+    ///
+    /// 参数集为空或签名器校验失败时返回 [`BpiError`]。
+    pub fn generate_at<I, K, V>(signer: &AppSigner, params: I, ts: u64) -> BpiResult<Self>
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: AsRef<str>,
+        V: AsRef<str>,
+    {
+        let sign = signer.sign_at(params, ts)?;
+        Self::new(signer.appkey(), ts, sign)
     }
 }
 
@@ -160,6 +205,46 @@ impl LoginAppSmsCodeParams {
     pub fn geetest(mut self, geetest: AppGeetestResult) -> Self {
         self.geetest = geetest;
         self
+    }
+
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集计算，
+    /// 之后再修改字段不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .form_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.appkey = signer.appkey().to_string();
+        self.ts = ts;
+        self.sign = sign;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    pub fn new_signed(
+        tel: impl Into<String>,
+        cid: impl Into<String>,
+        buvid: impl Into<String>,
+        login_session_id: impl Into<String>,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        let params = Self::new(
+            tel,
+            cid,
+            buvid,
+            login_session_id,
+            signer.appkey(),
+            ts,
+            "0",
+        )?;
+        params.sign_with(signer, ts)
     }
 
     fn form_pairs(&self) -> Vec<(&'static str, String)> {
@@ -263,6 +348,51 @@ impl LoginAppSmsLoginParams {
         Ok(params)
     }
 
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集计算，
+    /// 之后再修改字段不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .form_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.appkey = signer.appkey().to_string();
+        self.ts = ts;
+        self.sign = sign;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    ///
+    /// 参数对应登录必填字段，数量固定，故允许过多参数警告。
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_signed(
+        tel: impl Into<String>,
+        cid: impl Into<String>,
+        code: impl Into<String>,
+        captcha_key: impl Into<String>,
+        buvid: impl Into<String>,
+        dt: impl Into<String>,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        let params = Self::new(
+            tel,
+            cid,
+            code,
+            captcha_key,
+            buvid,
+            dt,
+            AppSignParams::placeholder(signer.appkey(), ts),
+        )?;
+        params.sign_with(signer, ts)
+    }
+
     fn form_pairs(&self) -> Vec<(&'static str, String)> {
         vec![
             ("bili_local_id", self.buvid.clone()),
@@ -352,6 +482,44 @@ impl LoginAppPasswordParams {
         }
 
         Ok(params)
+    }
+
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集计算，
+    /// 之后再修改字段（如调用 [`Self::geetest`]）不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .form_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.app_sign = AppSignParams::new(signer.appkey(), ts, &sign)?;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    /// 如需回填极验人机验证结果，请在调用本方法之前使用 [`Self::geetest`]，
+    /// 使验证参数参与签名。
+    pub fn new_signed(
+        username: impl Into<String>,
+        encrypted_password: impl Into<String>,
+        dt: impl Into<String>,
+        buvid: impl Into<String>,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        let params = Self::new(
+            username,
+            encrypted_password,
+            dt,
+            buvid,
+            AppSignParams::placeholder(signer.appkey(), ts),
+        )?;
+        params.sign_with(signer, ts)
     }
 
     /// 回填极验人机验证结果（触发人机验证后）。
@@ -453,6 +621,42 @@ impl LoginOauth2AccessTokenParams {
             ts,
             sign,
         })
+    }
+
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集计算，
+    /// 之后再修改字段不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .form_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.appkey = signer.appkey().to_string();
+        self.ts = ts;
+        self.sign = sign;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    pub fn new_signed(
+        code: impl Into<String>,
+        buvid: impl Into<String>,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        let params = Self::new(
+            code,
+            buvid,
+            signer.appkey(),
+            ts,
+            AppSignParams::placeholder(signer.appkey(), ts).sign,
+        )?;
+        params.sign_with(signer, ts)
     }
 
     fn form_pairs(&self) -> Vec<(&'static str, String)> {
@@ -657,5 +861,108 @@ mod tests {
             OAUTH2_ACCESS_TOKEN_ENDPOINT,
             "https://passport.bilibili.com/x/passport-login/oauth2/access_token"
         );
+    }
+
+    #[test]
+    fn sms_code_params_new_signed_covers_sent_form() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = LoginAppSmsCodeParams::new_signed(
+            "13800000000",
+            "86",
+            TEST_BUVID,
+            login_session_id(TEST_BUVID, 1_700_000_000_123),
+            &signer,
+            ts,
+        )?;
+        let expected = signer.sign_at(
+            params
+                .form_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.appkey, signer.appkey());
+        assert_eq!(params.ts, ts);
+        assert_eq!(params.sign, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn sms_login_params_new_signed_covers_sent_form() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = LoginAppSmsLoginParams::new_signed(
+            "13800000000",
+            "86",
+            "123456",
+            "captcha_key",
+            TEST_BUVID,
+            "dt",
+            &signer,
+            ts,
+        )?;
+        let expected = signer.sign_at(
+            params
+                .form_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.appkey, signer.appkey());
+        assert_eq!(params.ts, ts);
+        assert_eq!(params.sign, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn password_params_new_signed_covers_sent_form() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = LoginAppPasswordParams::new_signed(
+            "user",
+            "encrypted",
+            "dt",
+            TEST_BUVID,
+            &signer,
+            ts,
+        )?;
+        let expected = signer.sign_at(
+            params
+                .form_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.app_sign.appkey, signer.appkey());
+        assert_eq!(params.app_sign.ts, ts);
+        assert_eq!(params.app_sign.sign, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn oauth2_access_token_params_new_signed_covers_sent_form() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = LoginOauth2AccessTokenParams::new_signed("code", TEST_BUVID, &signer, ts)?;
+        let expected = signer.sign_at(
+            params
+                .form_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.appkey, signer.appkey());
+        assert_eq!(params.ts, ts);
+        assert_eq!(params.sign, expected);
+        Ok(())
     }
 }

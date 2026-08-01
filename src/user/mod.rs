@@ -7,6 +7,7 @@ pub mod client;
 pub mod contract;
 pub mod info;
 pub mod medals;
+pub mod member_profile;
 pub mod model;
 pub mod official_role;
 pub mod params;
@@ -38,6 +39,7 @@ pub use params::{
     UserSpaceNoticeParams, UserSpaceParams, UserUpStatParams, UserUploadedVideoOrder,
     UserUploadedVideosParams,
 };
+pub use member_profile::{MemberProfileKind, MemberProfileUpdateParams};
 pub use privacy::{
     UserRecentVideoParams, UserRelationDetail, UserRelationQueryParams, UserReportParams,
     UserSpacePrivacyModifyParams, UserSpacePrivacySetting,

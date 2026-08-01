@@ -283,6 +283,9 @@ impl BpiClient {
     }
 
     /// 从原始 Cookie 请求头字符串设置账号信息。
+    ///
+    /// B站扫码登录响应不含 `buvid3`（游客 cookie，非登录必需）；账号校验只要求
+    /// DedeUserID/SESSDATA/bili_jct 三者齐全（见 [`Account::is_complete`]）。
     pub fn set_account_from_cookie_str(&self, cookie_str: &str) -> Result<(), BpiError> {
         let pairs = parse_cookie_pairs(cookie_str)?;
         let account = Account::from_cookie_pairs(&pairs);

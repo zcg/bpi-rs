@@ -26,8 +26,8 @@ pub use login_action::password::{
     LoginCountryEntry, LoginCountryList, LoginPasswordParams, LoginWebKey, LoginWebPasswordData,
 };
 pub use member_center::devices::{
-    LoginDeviceList, LoginSafeCenterInfo, LoginTvQrCode, LoginTvQrParams, LoginTvQrPollData,
-    SafeCenterSmsCodeParams, SafeCenterSmsVerifyParams,
+    LoginDeviceList, LoginDevicesParams, LoginSafeCenterInfo, LoginTvQrCode, LoginTvQrParams,
+    LoginTvQrPollData, SafeCenterSmsCodeParams, SafeCenterSmsVerifyParams,
 };
 pub use member_center::logs::{
     LoginAccountBindInfo, LoginAccountSafe, LoginAccountSafeInfo, LoginAccountSnsInfo,

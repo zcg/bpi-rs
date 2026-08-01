@@ -5,13 +5,16 @@
 
 use crate::login::login_action::app_sms::AppSignParams;
 use crate::misc::MiscClient;
+use crate::sign::app::AppSigner;
 use crate::{BilibiliRequest, BpiError, BpiResult};
 
 const SPACE_SHOP_ENDPOINT: &str =
     "https://mall.bilibili.com/community-hub/small_shop/feed/tab/item";
 
 /// 会员购 APP 公共参数固定值。
-const MALL_STATISTICS: &str = r#"{"appId":169,"platform":3,"version":"8.43.0","abtest":""}"#;
+///
+/// `statistics` 与 PiliPlus `Constants.statisticsApp` 一致（android app 端）。
+const MALL_STATISTICS: &str = r#"{"appId":1,"platform":3,"version":"8.43.0","abtest":""}"#;
 
 /// `/community-hub/small_shop/feed/tab/item` 的参数。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +40,31 @@ impl SpaceShopParams {
             app_sign,
             access_key: None,
         })
+    }
+
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集计算，
+    /// 之后再修改字段（如调用 [`Self::access_key`]）不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .query_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.app_sign = AppSignParams::new(signer.appkey(), ts, &sign)?;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    /// 如需附加 access_key，请在调用本方法之前使用 [`Self::access_key`]，
+    /// 使该参数参与签名。
+    pub fn new_signed(up_mid: u64, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let params = Self::new(up_mid, AppSignParams::placeholder(signer.appkey(), ts))?;
+        params.sign_with(signer, ts)
     }
 
     /// 附加 APP 登录 access_key（可选）。
@@ -128,5 +156,25 @@ mod tests {
             SPACE_SHOP_ENDPOINT,
             "https://mall.bilibili.com/community-hub/small_shop/feed/tab/item"
         );
+    }
+
+    #[test]
+    fn space_shop_new_signed_covers_sent_query() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = SpaceShopParams::new_signed(1001, &signer, ts)?;
+        let expected = signer.sign_at(
+            params
+                .query_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.app_sign.appkey, signer.appkey());
+        assert_eq!(params.app_sign.ts, ts);
+        assert_eq!(params.app_sign.sign, expected);
+        Ok(())
     }
 }

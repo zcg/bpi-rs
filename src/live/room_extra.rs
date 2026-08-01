@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::RoomId;
 use crate::live::client::LiveClient;
+use crate::live::feed::{APP_BUILD, APP_STATISTICS, APP_VERSION};
+use crate::login::login_action::app_sms::AppSignParams;
+use crate::sign::app::AppSigner;
 use crate::{BilibiliRequest, BpiError, BpiResult};
 
 const H5_INFO_ENDPOINT: &str =
@@ -328,6 +331,8 @@ pub struct LiveFeedbackParams {
     id_type: String,
     room_id: RoomId,
     page: u32,
+    app_sign: AppSignParams,
+    access_key: Option<String>,
 }
 
 impl LiveFeedbackParams {
@@ -340,6 +345,7 @@ impl LiveFeedbackParams {
         id: impl Into<String>,
         id_type: impl Into<String>,
         room_id: RoomId,
+        app_sign: AppSignParams,
     ) -> BpiResult<Self> {
         let id = id.into();
         let id_type = id_type.into();
@@ -355,17 +361,97 @@ impl LiveFeedbackParams {
             id_type,
             room_id,
             page: 1,
+            app_sign,
+            access_key: None,
         })
     }
 
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集计算，
+    /// 之后再修改字段（如调用 [`Self::page`] 或 [`Self::access_key`]）
+    /// 不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .query_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.app_sign = AppSignParams::new(signer.appkey(), ts, &sign)?;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    /// 如需附加 access_key，请在调用本方法之前使用 [`Self::access_key`]，
+    /// 使该参数参与签名。
+    pub fn new_signed(
+        id: impl Into<String>,
+        id_type: impl Into<String>,
+        room_id: RoomId,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        let params = Self::new(
+            id,
+            id_type,
+            room_id,
+            AppSignParams::placeholder(signer.appkey(), ts),
+        )?;
+        params.sign_with(signer, ts)
+    }
+
+    /// 指定页码。
+    ///
+    /// # Errors
+    ///
+    /// 页码为 0 时返回 [`BpiError::InvalidParameter`]。
+    pub fn page(mut self, page: u32) -> BpiResult<Self> {
+        if page == 0 {
+            return Err(BpiError::invalid_parameter("page", "page must be positive"));
+        }
+
+        self.page = page;
+        Ok(self)
+    }
+
+    /// 附加反馈账号 access_key。
+    ///
+    /// 应作为 builder 的最后一步调用（在 [`Self::sign_with`] 之前），
+    /// 使该参数参与签名。
+    pub fn access_key(mut self, access_key: impl Into<String>) -> Self {
+        self.access_key = Some(access_key.into());
+        self
+    }
+
     fn query_pairs(&self) -> Vec<(&'static str, String)> {
-        vec![
+        let mut pairs = vec![
             ("id", self.id.clone()),
             ("id_type", self.id_type.clone()),
             ("room_id", self.room_id.to_string()),
             ("type", "dislike".to_string()),
             ("page", self.page.to_string()),
-        ]
+            ("build", APP_BUILD.to_string()),
+            ("version", APP_VERSION.to_string()),
+            ("mobi_app", "android".to_string()),
+            ("platform", "android".to_string()),
+            ("statistics", APP_STATISTICS.to_string()),
+            ("actionKey", "appkey".to_string()),
+            ("channel", "master".to_string()),
+            ("c_locale", "zh_CN".to_string()),
+            ("device", "android".to_string()),
+            ("disable_rcmd", "0".to_string()),
+            ("s_locale", "zh_CN".to_string()),
+            ("appkey", self.app_sign.appkey.clone()),
+            ("ts", self.app_sign.ts.to_string()),
+            ("sign", self.app_sign.sign.clone()),
+        ];
+        if let Some(access_key) = &self.access_key {
+            pairs.push(("access_key", access_key.clone()));
+        }
+        pairs
     }
 }
 
@@ -664,6 +750,58 @@ mod tests {
 
         assert!(form.contains(&("csrf_token", "csrf-token".to_string())));
         assert!(form.contains(&("csrf", "csrf-token".to_string())));
+        Ok(())
+    }
+
+    #[test]
+    fn feedback_params_include_app_defaults() -> BpiResult<()> {
+        let params = LiveFeedbackParams::new(
+            "id-1",
+            "room",
+            room_id()?,
+            AppSignParams::new("dfca71928277209b", 1_700_000_000, "signature")?,
+        )?;
+        let pairs = params.query_pairs();
+
+        assert!(pairs.contains(&("type", "dislike".to_string())));
+        assert!(pairs.contains(&("actionKey", "appkey".to_string())));
+        assert!(pairs.contains(&("channel", "master".to_string())));
+        assert!(pairs.contains(&("s_locale", "zh_CN".to_string())));
+        assert!(pairs.contains(&("mobi_app", "android".to_string())));
+        Ok(())
+    }
+
+    #[test]
+    fn feedback_new_signed_covers_sent_query() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = LiveFeedbackParams::new_signed("id-1", "room", room_id()?, &signer, ts)?;
+        let expected = signer.sign_at(
+            params
+                .query_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.app_sign.appkey, signer.appkey());
+        assert_eq!(params.app_sign.ts, ts);
+        assert_eq!(params.app_sign.sign, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn feedback_access_key_participates_in_signature() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let with_key = LiveFeedbackParams::new_signed("id-1", "room", room_id()?, &signer, ts)?
+            .access_key("ak")
+            .sign_with(&signer, ts)?;
+        let without_key =
+            LiveFeedbackParams::new_signed("id-1", "room", room_id()?, &signer, ts)?;
+
+        assert_ne!(with_key.app_sign.sign, without_key.app_sign.sign);
         Ok(())
     }
 

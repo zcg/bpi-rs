@@ -107,3 +107,4 @@ pub use err::error::BpiError;
 pub use request::BilibiliRequest;
 pub use response::{ApiEnvelope, BpiResult};
 pub use session::{Account, AccountProfile};
+pub use sign::app::AppSigner;

@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{Aid, Cid, Mid};
+use crate::sign::app::AppSigner;
 use crate::video::VideoClient;
 use crate::video::params::{VideoId, video_id_query_pairs};
 use crate::{BilibiliRequest, BpiError, BpiResult};
@@ -527,6 +528,40 @@ impl TvPlayUrlParams {
         })
     }
 
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集计算，
+    /// 之后再修改字段（如调用 [`Self::qn`] 或 [`Self::access_key`]）
+    /// 不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .query_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.appkey = signer.appkey().to_string();
+        self.ts = ts;
+        self.sign = sign;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    /// 如需附加 access_key 或调整清晰度，请在调用本方法之前使用
+    /// [`Self::access_key`] / [`Self::qn`]，使这些参数参与签名。
+    pub fn new_signed(
+        cid: u64,
+        object_id: u64,
+        kind: TvPlayUrlKind,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        let params = Self::new(cid, object_id, kind, signer.appkey(), ts, "0")?;
+        params.sign_with(signer, ts)
+    }
+
     /// 设置清晰度编码。
     pub fn qn(mut self, qn: u32) -> Self {
         self.qn = qn;
@@ -925,5 +960,51 @@ mod tests {
             APPEAL_SUBMIT_ENDPOINT,
             "https://api.bilibili.com/x/web-interface/appeal/v2/submit"
         );
+    }
+
+    #[test]
+    fn tv_play_url_new_signed_covers_sent_query() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = TvPlayUrlParams::new_signed(1_000, 1_500, TvPlayUrlKind::Ugc, &signer, ts)?;
+        let expected = signer.sign_at(
+            params
+                .query_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.appkey, signer.appkey());
+        assert_eq!(params.ts, ts);
+        assert_eq!(params.sign, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn tv_play_url_signed_with_access_key_covers_optional_pair() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        // access_key 参与签名：先附加再统一 sign_with。
+        let params = TvPlayUrlParams::new_signed(1_000, 1_500, TvPlayUrlKind::Ugc, &signer, ts)?
+            .access_key("ak")
+            .sign_with(&signer, ts)?;
+        let expected = signer.sign_at(
+            params
+                .query_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.sign, expected);
+        assert!(
+            params
+                .query_pairs()
+                .contains(&("access_key", "ak".to_string()))
+        );
+        Ok(())
     }
 }

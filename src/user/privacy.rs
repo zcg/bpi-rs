@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::ids::Mid;
+use crate::sign::app::AppSigner;
 use crate::user::UserClient;
 use crate::{BilibiliRequest, BpiError, BpiResult};
 
@@ -315,6 +316,26 @@ impl<'a> UserClient<'a> {
                 ("sign", sign),
             ])
             .send_bpi_payload("user.up_realname")
+            .await
+    }
+
+    /// 查询 UP 主的实名认证信息，自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::up_realname`]，签名由本方法基于 `access_key` 与
+    /// `up_mid` 调用 [`AppSigner`] 生成。
+    pub async fn up_realname_signed(
+        &self,
+        up_mid: u64,
+        access_key: &str,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<serde_json::Value> {
+        let base = [
+            ("access_key", access_key.to_string()),
+            ("up_mid", up_mid.to_string()),
+        ];
+        let sign = signer.sign_at(base, ts)?;
+        self.up_realname(up_mid, access_key, signer.appkey(), ts, &sign)
             .await
     }
 

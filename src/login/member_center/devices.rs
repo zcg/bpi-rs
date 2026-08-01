@@ -6,7 +6,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::login::LoginClient;
-use crate::login::login_action::app_sms::validate_app_sign;
+use crate::login::login_action::app_sms::{AppSignParams, APP_STATISTICS, validate_app_sign};
+use crate::sign::app::AppSigner;
 use crate::{BilibiliRequest, BpiError, BpiResult};
 
 const TV_QR_AUTH_CODE_ENDPOINT: &str =
@@ -67,6 +68,110 @@ pub struct LoginDeviceList {
     pub devices: Option<Vec<serde_json::Value>>,
 }
 
+/// 登录设备列表查询参数。
+///
+/// 与 PiliPlus `LoginHttp.loginDevices` 一致：`local_id` 与 `buvid` 取同一个
+/// 游客 buvid，使用 android_hd 公共参数与 HD 版 `statistics`；`csrf` 与
+/// `access_key` 均参与签名。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginDevicesParams {
+    buvid: String,
+    csrf: String,
+    access_key: String,
+    app_sign: AppSignParams,
+}
+
+impl LoginDevicesParams {
+    /// 创建登录设备列表查询参数。
+    ///
+    /// `buvid` 为游客标识（与 PiliPlus `LoginUtils.buvid` 一致）。
+    ///
+    /// # Errors
+    ///
+    /// `buvid`、`csrf` 或 `access_key` 为空时返回 [`BpiError::InvalidParameter`]。
+    pub fn new(
+        buvid: impl Into<String>,
+        csrf: impl Into<String>,
+        access_key: impl Into<String>,
+        app_sign: AppSignParams,
+    ) -> BpiResult<Self> {
+        let buvid = buvid.into();
+        let csrf = csrf.into();
+        let access_key = access_key.into();
+
+        for (field, value) in [
+            ("buvid", &buvid),
+            ("csrf", &csrf),
+            ("access_key", &access_key),
+        ] {
+            if value.trim().is_empty() {
+                return Err(BpiError::invalid_parameter(
+                    field,
+                    "value must not be empty",
+                ));
+            }
+        }
+
+        Ok(Self {
+            buvid,
+            csrf,
+            access_key,
+            app_sign,
+        })
+    }
+
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集计算，
+    /// 之后再修改字段不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .query_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.app_sign = AppSignParams::new(signer.appkey(), ts, &sign)?;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    pub fn new_signed(
+        buvid: impl Into<String>,
+        csrf: impl Into<String>,
+        access_key: impl Into<String>,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        let params = Self::new(
+            buvid,
+            csrf,
+            access_key,
+            AppSignParams::placeholder(signer.appkey(), ts),
+        )?;
+        params.sign_with(signer, ts)
+    }
+
+    fn query_pairs(&self) -> Vec<(&'static str, String)> {
+        vec![
+            ("local_id", self.buvid.clone()),
+            ("buvid", self.buvid.clone()),
+            ("device_name", "android".to_string()),
+            ("device_platform", "android".to_string()),
+            ("csrf", self.csrf.clone()),
+            ("mobi_app", "android_hd".to_string()),
+            ("platform", "android".to_string()),
+            ("access_key", self.access_key.clone()),
+            ("statistics", APP_STATISTICS.to_string()),
+            ("appkey", self.app_sign.appkey.clone()),
+            ("ts", self.app_sign.ts.to_string()),
+            ("sign", self.app_sign.sign.clone()),
+        ]
+    }
+}
+
 /// 风控短信发送的参数。
 ///
 /// 密码登录提示风控时使用：先 [`LoginClient::safe_center_info`] 获取账号信息，
@@ -124,6 +229,33 @@ impl SafeCenterSmsCodeParams {
             gee_validate: None,
             recaptcha_token: None,
         })
+    }
+
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集计算，
+    /// 之后再修改字段（如调用 [`Self::geetest`]）不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .form_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.appkey = signer.appkey().to_string();
+        self.ts = ts;
+        self.sign = sign;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    /// 如需回填极验人机验证结果，请在调用本方法之前使用 [`Self::geetest`]，
+    /// 使验证参数参与签名。
+    pub fn new_signed(tmp_code: impl Into<String>, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let params = Self::new(tmp_code, signer.appkey(), ts, "0")?;
+        params.sign_with(signer, ts)
     }
 
     /// 回填人机验证结果（来自 [`LoginClient::pre_capture`]）。
@@ -226,6 +358,46 @@ impl SafeCenterSmsVerifyParams {
         Ok(params)
     }
 
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集计算，
+    /// 之后再修改字段不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .form_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.appkey = signer.appkey().to_string();
+        self.ts = ts;
+        self.sign = sign;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    pub fn new_signed(
+        code: impl Into<String>,
+        tmp_code: impl Into<String>,
+        request_id: impl Into<String>,
+        source: impl Into<String>,
+        captcha_key: impl Into<String>,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        let params = Self::new(
+            code,
+            tmp_code,
+            request_id,
+            source,
+            captcha_key,
+            AppSignParams::placeholder(signer.appkey(), ts),
+        )?;
+        params.sign_with(signer, ts)
+    }
+
     fn form_pairs(&self) -> Vec<(&'static str, String)> {
         vec![
             ("type", "loginTelCheck".to_string()),
@@ -275,6 +447,56 @@ impl LoginTvQrParams {
         }
 
         Ok(Self { appkey, ts, sign })
+    }
+
+    /// 使用 [`AppSigner`] 生成申请二维码时的签名参数。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后按申请二维码参数集重新签名。
+    pub fn new_signed(signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let params = Self::new(signer.appkey(), ts, "0")?;
+        let base = params
+            .generate_query_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        Ok(Self {
+            appkey: signer.appkey().to_string(),
+            ts,
+            sign,
+        })
+    }
+
+    /// 使用 [`AppSigner`] 重新生成轮询扫码状态时的签名参数。
+    ///
+    /// `auth_code` 参与签名，因此轮询前必须用本方法基于最新参数集重新签名；
+    /// 每次轮询建议传入新的时间戳 [`AppSigner::now`]。
+    ///
+    /// # Errors
+    ///
+    /// `auth_code` 为空时返回 [`BpiError::InvalidParameter`]。
+    pub fn signed_for_poll(
+        mut self,
+        auth_code: &str,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        if auth_code.trim().is_empty() {
+            return Err(BpiError::invalid_parameter(
+                "auth_code",
+                "auth code must not be empty",
+            ));
+        }
+        let base = self
+            .poll_query_pairs(auth_code)
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.appkey = signer.appkey().to_string();
+        self.ts = ts;
+        self.sign = sign;
+        Ok(self)
     }
 
     /// 申请二维码时的 query 参数（POST 参数置于 query string）。
@@ -347,10 +569,11 @@ impl<'a> LoginClient<'a> {
     }
 
     /// 查询当前账号的登录设备列表。
-    pub async fn login_devices(&self) -> BpiResult<LoginDeviceList> {
+    pub async fn login_devices(&self, params: LoginDevicesParams) -> BpiResult<LoginDeviceList> {
         self.client
             .get(LOGIN_DEVICES_ENDPOINT)
             .with_bilibili_headers()
+            .query(&params.query_pairs())
             .send_bpi_payload("login.login_devices")
             .await
     }
@@ -467,5 +690,148 @@ mod tests {
             LOGIN_DEVICES_ENDPOINT,
             "https://passport.bilibili.com/x/safecenter/user_login_devices"
         );
+    }
+
+    #[test]
+    fn tv_qr_new_signed_covers_generate_query() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = LoginTvQrParams::new_signed(&signer, ts)?;
+        let expected = signer.sign_at(
+            params
+                .generate_query_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.appkey, signer.appkey());
+        assert_eq!(params.ts, ts);
+        assert_eq!(params.sign, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn tv_qr_signed_for_poll_covers_auth_code_query() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = LoginTvQrParams::new_signed(&signer, ts)?.signed_for_poll(
+            "code-123",
+            &signer,
+            ts,
+        )?;
+        let expected = signer.sign_at(
+            params
+                .poll_query_pairs("code-123")
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.appkey, signer.appkey());
+        assert_eq!(params.ts, ts);
+        assert_eq!(params.sign, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn safe_center_sms_code_new_signed_covers_sent_form() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = SafeCenterSmsCodeParams::new_signed("tmp-code", &signer, ts)?;
+        let expected = signer.sign_at(
+            params
+                .form_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.appkey, signer.appkey());
+        assert_eq!(params.ts, ts);
+        assert_eq!(params.sign, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn safe_center_sms_verify_new_signed_covers_sent_form() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = SafeCenterSmsVerifyParams::new_signed(
+            "123456",
+            "tmp-code",
+            "request-id",
+            "source",
+            "captcha_key",
+            &signer,
+            ts,
+        )?;
+        let expected = signer.sign_at(
+            params
+                .form_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.appkey, signer.appkey());
+        assert_eq!(params.ts, ts);
+        assert_eq!(params.sign, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn login_devices_params_include_hd_app_defaults() -> BpiResult<()> {
+        let params = LoginDevicesParams::new(
+            "buvid",
+            "csrf",
+            "access-key",
+            AppSignParams::new("dfca71928277209b", 1_700_000_000, "signature")?,
+        )?;
+        let pairs = params.query_pairs();
+
+        assert!(pairs.contains(&("local_id", "buvid".to_string())));
+        assert!(pairs.contains(&("buvid", "buvid".to_string())));
+        assert!(pairs.contains(&("mobi_app", "android_hd".to_string())));
+        assert!(pairs.contains(&("device_name", "android".to_string())));
+        assert!(pairs.contains(&("statistics", APP_STATISTICS.to_string())));
+        assert!(pairs.contains(&("access_key", "access-key".to_string())));
+        Ok(())
+    }
+
+    #[test]
+    fn login_devices_params_reject_blank_buvid() -> BpiResult<()> {
+        assert!(LoginDevicesParams::new(
+            " ",
+            "csrf",
+            "access-key",
+            AppSignParams::new("dfca71928277209b", 1_700_000_000, "signature")?,
+        )
+        .is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn login_devices_new_signed_covers_sent_query() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = LoginDevicesParams::new_signed("buvid", "csrf", "access-key", &signer, ts)?;
+        let expected = signer.sign_at(
+            params
+                .query_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.app_sign.appkey, signer.appkey());
+        assert_eq!(params.app_sign.ts, ts);
+        assert_eq!(params.app_sign.sign, expected);
+        Ok(())
     }
 }

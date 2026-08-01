@@ -31,7 +31,8 @@ pub use extra::{
     LiveTabRoomGiftParams, LiveUserGuardsParams,
 };
 pub use feed::{
-    LiveFavTagParams, LiveFeedIndexParams, LiveSearchKind, LiveSearchParams, LiveSecondListParams,
+    LiveAreaListParams, LiveFavTagListParams, LiveFavTagParams, LiveFeedIndexParams,
+    LiveRoomAreaListParams, LiveSearchKind, LiveSearchParams, LiveSecondListParams,
 };
 pub use room_extra::{
     LiveContributionRank, LiveContributionRankParams, LiveDanmakuReportParams, LiveFeedbackParams,

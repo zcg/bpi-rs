@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::fav::FavClient;
 use crate::ids::{MediaId, Mid, SeasonId};
+use crate::login::login_action::app_sms::AppSignParams;
+use crate::sign::app::AppSigner;
 use crate::{BilibiliRequest, BpiError, BpiResult};
 
 const FOLDER_FAV_ENDPOINT: &str = "https://api.bilibili.com/x/v3/fav/folder/fav";
@@ -269,9 +271,13 @@ impl FavCreatedPagedParams {
 }
 
 /// 收藏夹排序参数。
+///
+/// 与 PiliPlus `FavHttp.sortFavFolder` 一致：`sort` 与 `csrf` 均参与 APP 签名。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FavFolderSortParams {
     sort: Vec<u64>,
+    csrf: String,
+    app_sign: AppSignParams,
 }
 
 impl FavFolderSortParams {
@@ -279,8 +285,12 @@ impl FavFolderSortParams {
     ///
     /// # Errors
     ///
-    /// 序列为空时返回 [`BpiError::InvalidParameter`]。
-    pub fn new(sort: impl IntoIterator<Item = u64>) -> BpiResult<Self> {
+    /// 序列为空或 `csrf` 为空时返回 [`BpiError::InvalidParameter`]。
+    pub fn new(
+        sort: impl IntoIterator<Item = u64>,
+        csrf: impl Into<String>,
+        app_sign: AppSignParams,
+    ) -> BpiResult<Self> {
         let sort: Vec<u64> = sort.into_iter().collect();
         if sort.is_empty() {
             return Err(BpiError::invalid_parameter(
@@ -288,11 +298,50 @@ impl FavFolderSortParams {
                 "at least one id is required",
             ));
         }
+        let csrf = csrf.into();
+        if csrf.trim().is_empty() {
+            return Err(BpiError::invalid_parameter(
+                "csrf",
+                "value must not be empty",
+            ));
+        }
 
-        Ok(Self { sort })
+        Ok(Self { sort, csrf, app_sign })
     }
 
-    fn form_pairs(&self, csrf: &str) -> Vec<(&'static str, String)> {
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集（含 `csrf`）
+    /// 计算，之后再修改字段不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .form_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.app_sign = AppSignParams::new(signer.appkey(), ts, &sign)?;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    pub fn new_signed(
+        sort: impl IntoIterator<Item = u64>,
+        csrf: impl Into<String>,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        let params = Self::new(
+            sort,
+            csrf,
+            AppSignParams::placeholder(signer.appkey(), ts),
+        )?;
+        params.sign_with(signer, ts)
+    }
+
+    fn form_pairs(&self) -> Vec<(&'static str, String)> {
         vec![
             (
                 "sort",
@@ -302,16 +351,24 @@ impl FavFolderSortParams {
                     .collect::<Vec<_>>()
                     .join(","),
             ),
-            ("csrf", csrf.to_string()),
+            ("csrf", self.csrf.clone()),
+            ("appkey", self.app_sign.appkey.clone()),
+            ("ts", self.app_sign.ts.to_string()),
+            ("sign", self.app_sign.sign.clone()),
         ]
     }
 }
 
 /// 收藏夹内容排序参数。
+///
+/// 与 PiliPlus `FavHttp.sortFav` 一致：`media_id`、`sort` 与 `csrf` 均参与
+/// APP 签名。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FavResourceSortParams {
     media_id: MediaId,
     sort: Vec<String>,
+    csrf: String,
+    app_sign: AppSignParams,
 }
 
 impl FavResourceSortParams {
@@ -321,10 +378,12 @@ impl FavResourceSortParams {
     ///
     /// # Errors
     ///
-    /// 内容序列为空时返回 [`BpiError::InvalidParameter`]。
+    /// 内容序列为空或 `csrf` 为空时返回 [`BpiError::InvalidParameter`]。
     pub fn new(
         media_id: MediaId,
         sort: impl IntoIterator<Item = impl Into<String>>,
+        csrf: impl Into<String>,
+        app_sign: AppSignParams,
     ) -> BpiResult<Self> {
         let sort: Vec<String> = sort.into_iter().map(Into::into).collect();
         if sort.is_empty() {
@@ -333,15 +392,64 @@ impl FavResourceSortParams {
                 "at least one entry is required",
             ));
         }
+        let csrf = csrf.into();
+        if csrf.trim().is_empty() {
+            return Err(BpiError::invalid_parameter(
+                "csrf",
+                "value must not be empty",
+            ));
+        }
 
-        Ok(Self { media_id, sort })
+        Ok(Self {
+            media_id,
+            sort,
+            csrf,
+            app_sign,
+        })
     }
 
-    fn form_pairs(&self, csrf: &str) -> Vec<(&'static str, String)> {
+    /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
+    ///
+    /// 应作为 builder 的最后一步调用：`sign` 基于当前完整参数集（含 `csrf`）
+    /// 计算，之后再修改字段不会反映到签名上。
+    pub fn sign_with(mut self, signer: &AppSigner, ts: u64) -> BpiResult<Self> {
+        let base = self
+            .form_pairs()
+            .into_iter()
+            .filter(|(key, _)| *key != "sign")
+            .collect::<Vec<_>>();
+        let sign = signer.sign_at(base, ts)?;
+        self.app_sign = AppSignParams::new(signer.appkey(), ts, &sign)?;
+        Ok(self)
+    }
+
+    /// 使用 [`AppSigner`] 创建参数并自动生成 APP 签名。
+    ///
+    /// 等价于 [`Self::new`] 传入占位签名后调用 [`Self::sign_with`]。
+    pub fn new_signed(
+        media_id: MediaId,
+        sort: impl IntoIterator<Item = impl Into<String>>,
+        csrf: impl Into<String>,
+        signer: &AppSigner,
+        ts: u64,
+    ) -> BpiResult<Self> {
+        let params = Self::new(
+            media_id,
+            sort,
+            csrf,
+            AppSignParams::placeholder(signer.appkey(), ts),
+        )?;
+        params.sign_with(signer, ts)
+    }
+
+    fn form_pairs(&self) -> Vec<(&'static str, String)> {
         vec![
             ("media_id", self.media_id.to_string()),
             ("sort", self.sort.join(",")),
-            ("csrf", csrf.to_string()),
+            ("csrf", self.csrf.clone()),
+            ("appkey", self.app_sign.appkey.clone()),
+            ("ts", self.app_sign.ts.to_string()),
+            ("sign", self.app_sign.sign.clone()),
         ]
     }
 }
@@ -361,26 +469,28 @@ impl<'a> FavClient<'a> {
     }
 
     /// 更新收藏夹排序。
+    ///
+    /// 与 PiliPlus `FavHttp.sortFavFolder` 一致，参数以 form 形式提交并携带
+    /// APP 签名。
     pub async fn sort_folders(&self, params: FavFolderSortParams) -> BpiResult<()> {
-        let csrf = self.client.csrf()?;
-
         self.client
             .post(FOLDER_SORT_ENDPOINT)
             .with_bilibili_headers()
-            .form(&params.form_pairs(&csrf))
+            .form(&params.form_pairs())
             .send_bpi_optional_payload::<serde_json::Value>("fav.sort_folders")
             .await
             .map(|_| ())
     }
 
     /// 更新收藏夹内容排序。
+    ///
+    /// 与 PiliPlus `FavHttp.sortFav` 一致，参数以 form 形式提交并携带
+    /// APP 签名。
     pub async fn sort_resources(&self, params: FavResourceSortParams) -> BpiResult<()> {
-        let csrf = self.client.csrf()?;
-
         self.client
             .post(RESOURCE_SORT_ENDPOINT)
             .with_bilibili_headers()
-            .form(&params.form_pairs(&csrf))
+            .form(&params.form_pairs())
             .send_bpi_optional_payload::<serde_json::Value>("fav.sort_resources")
             .await
             .map(|_| ())
@@ -587,5 +697,57 @@ mod tests {
             SEASON_LIST_ENDPOINT,
             "https://api.bilibili.com/x/space/fav/season/list"
         );
+    }
+
+    #[test]
+    fn folder_sort_params_reject_blank_csrf() -> BpiResult<()> {
+        assert!(FavFolderSortParams::new(
+            [1, 2],
+            " ",
+            AppSignParams::new("dfca71928277209b", 1_700_000_000, "signature")?,
+        )
+        .is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn folder_sort_new_signed_covers_sent_form() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params = FavFolderSortParams::new_signed([1, 2], "csrf-token", &signer, ts)?;
+        let expected = signer.sign_at(
+            params
+                .form_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.app_sign.appkey, signer.appkey());
+        assert_eq!(params.app_sign.ts, ts);
+        assert_eq!(params.app_sign.sign, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn resource_sort_new_signed_covers_sent_form() -> BpiResult<()> {
+        let signer = AppSigner::android();
+        let ts = 1_700_000_000;
+        let params =
+            FavResourceSortParams::new_signed(media_id()?, ["1:2", "3:2"], "csrf-token", &signer, ts)?;
+        let expected = signer.sign_at(
+            params
+                .form_pairs()
+                .into_iter()
+                .filter(|(key, _)| *key != "sign")
+                .collect::<Vec<_>>(),
+            ts,
+        )?;
+
+        assert_eq!(params.app_sign.appkey, signer.appkey());
+        assert_eq!(params.app_sign.ts, ts);
+        assert_eq!(params.app_sign.sign, expected);
+        Ok(())
     }
 }
