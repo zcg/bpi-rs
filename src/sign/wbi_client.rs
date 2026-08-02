@@ -29,6 +29,10 @@ impl BpiClient {
         K: ToString,
         V: ToString,
     {
+        // WBI 接口被风控要求带 buvid3/buvid4（游客无 cookie 时会 -352）。
+        // 补齐后再取 wbi keys，避免签名请求本身被拒。
+        self.ensure_buvid_cookies().await?;
+
         let bucket = current_wbi_cache_bucket();
         let keys = if let Some(keys) = self.wbi_key_cache().get(&bucket)? {
             keys

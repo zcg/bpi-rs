@@ -60,7 +60,7 @@ pub struct LiveDanmaku {
     pub uid: i64,
     pub uname: String,
     pub text: String,
-    /// 弹幕时间戳（秒）
+    /// 弹幕时间戳（`info[0][4]`，Unix 毫秒）
     pub timestamp: i64,
     /// 十进制颜色值（默认 0xFFFFFF 白色）
     pub color: u32,
@@ -129,8 +129,8 @@ impl LiveMessageStream {
             .await
             .map_err(|e| BpiError::network(format!("danmaku auth send: {e}")))?;
 
-        // 等待认证通过：读到 op=8（认证回包）或 op=5（已能收弹幕）即成功。
-        // 期间可能混入心跳回包等，忽略之。
+        // 等待认证通过：读到 op=8（认证回包）即成功；心跳回包/首条弹幕
+        // 也能证明链路已通（服务端只在认证后回包）。期间忽略其它数据。
         let mut buf = Vec::new();
         let auth_deadline = Instant::now() + Duration::from_secs(8);
         loop {
@@ -147,13 +147,6 @@ impl LiveMessageStream {
                     buf.extend_from_slice(&bytes);
                     let mut msgs = Vec::new();
                     process_buffer(&mut buf, &mut msgs);
-                    if msgs.iter().any(|m| matches!(m, LiveMessage::OnlineCount(_))) {
-                        // 心跳回包也能证明链路已通；但首条弹幕更可靠——
-                        // 继续等 op=5 / op=8 更稳妥，这里仅当 msgs 非空时放行
-                        if msgs.iter().any(is_auth_confirmed) {
-                            break;
-                        }
-                    }
                     if msgs.iter().any(is_auth_confirmed) {
                         break;
                     }
@@ -281,7 +274,15 @@ fn handle_packet(ver: u16, op: u32, body: &[u8], out: &mut Vec<LiveMessage>) {
             };
             out.push(LiveMessage::OnlineCount(online));
         }
-        OP_AUTH_REPLY => { /* 认证结果（已连接成功），无需处理 */ }
+        OP_AUTH_REPLY => {
+            // 认证回包（`{code:0}` 表示认证成功）。转为 Cmd 供 connect 的
+            // 认证确认逻辑检测；recv() 阶段已过，不会流到上层。
+            let data = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+            out.push(LiveMessage::Cmd {
+                cmd: "AUTH_REPLY".to_string(),
+                data,
+            });
+        }
         _ => {}
     }
 }
@@ -395,7 +396,8 @@ fn fallback_buvid() -> String {
 fn is_auth_confirmed(m: &LiveMessage) -> bool {
     match m {
         LiveMessage::Cmd { cmd, .. } => cmd == "AUTH_REPLY" || cmd == "AUTH_SUCCESS",
-        _ => false,
+        // 心跳回包 / 首条弹幕只会在认证通过后被服务端下发，同样证明链路已通。
+        LiveMessage::Danmaku(_) | LiveMessage::OnlineCount(_) => true,
     }
 }
 
@@ -463,5 +465,59 @@ mod tests {
             }
             other => panic!("unexpected: {other:?}"),
         }
+    }
+
+    #[test]
+    fn parse_auth_reply_confirms_auth() {
+        let pkt = encode_packet(br#"{"code":0}"#, VER_AUTH, OP_AUTH_REPLY);
+        let mut buf = pkt;
+        let mut out = Vec::new();
+        process_buffer(&mut buf, &mut out);
+        assert_eq!(out.len(), 1);
+        match &out[0] {
+            LiveMessage::Cmd { cmd, data } => {
+                assert_eq!(cmd, "AUTH_REPLY");
+                assert_eq!(data.get("code"), Some(&serde_json::json!(0)));
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
+        assert!(is_auth_confirmed(&out[0]));
+    }
+
+    /// 真实连接集成测试：连接一个直播间弹幕 WS，验证 TLS 握手 + AUTH 认证 +
+    /// 能收到消息。`#[ignore]` 手动运行（`cargo test -- --ignored`）。
+    #[ignore]
+    #[tokio::test]
+    async fn real_connect() {
+        let client = crate::BpiClient::builder().build().expect("client build");
+        let room_id = 25016488; // 长期直播的公共直播间
+        let mut stream = client
+            .live()
+            .message_stream(room_id)
+            .await
+            .expect("connect + auth");
+        // 5 秒内应能收到弹幕/人气/其他 cmd（认证通过后链路即通）；
+        // 期间消息间隔可能超过 deadline，超时视为本次采集结束而非失败。
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut got = 0;
+        loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            let Some(msg) = tokio::time::timeout(remaining, stream.recv())
+                .await
+                .ok()
+                .flatten()
+            else {
+                break; // 超时或连接断开：结束采集
+            };
+            println!("[real_connect] msg: {msg:?}");
+            got += 1;
+            if got >= 5 {
+                break;
+            }
+        }
+        assert!(got > 0, "房间 {room_id} 5 秒内未收到任何弹幕消息");
     }
 }

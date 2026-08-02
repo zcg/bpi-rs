@@ -4,8 +4,9 @@ use std::time::Duration;
 use reqwest::cookie::CookieStore;
 use reqwest::header::{COOKIE, HeaderValue, ORIGIN, REFERER, USER_AGENT};
 use reqwest::{Client, RequestBuilder, Url};
+use serde::Deserialize;
 
-use crate::BpiError;
+use crate::{ApiEnvelope, BpiError};
 #[cfg(feature = "activity")]
 use crate::activity::ActivityClient;
 #[cfg(feature = "article")]
@@ -70,6 +71,8 @@ const DEFAULT_REFERER: &str = "https://www.bilibili.com/";
 const DEFAULT_ORIGIN: &str = "https://www.bilibili.com";
 const BILIBILI_URL: &str = "https://www.bilibili.com";
 const API_BILIBILI_URL: &str = "https://api.bilibili.com";
+/// 获取游客 buvid3/buvid4 明文（返回 JSON，不 Set-Cookie，需手动种入 jar）。
+const SPI_ENDPOINT: &str = "https://api.bilibili.com/x/frontend/finger/spi";
 const AUTH_COOKIE_NAMES: &[&str] = &[
     "DedeUserID",
     "DedeUserID__ckMd5",
@@ -317,6 +320,42 @@ impl BpiClient {
             .cookies(&url)
             .and_then(|cookies| cookies.to_str().ok().map(contains_login_cookie))
             .unwrap_or(false)
+    }
+
+    /// 确保 cookie jar 已含游客 buvid3/buvid4。
+    ///
+    /// B 站风控（-352）要求请求携带 `buvid3`/`buvid4` 标识；无 cookie 的游客客户端
+    /// 在 WBI 签名接口（如 `getDanmuInfo`）上会被直接拒绝。这里通过
+    /// `/x/frontend/finger/spi` 一次性补齐：spi 只返回明文，不 Set-Cookie，
+    /// 需手动种入 jar。已具备时零网络开销直接返回。
+    pub(crate) async fn ensure_buvid_cookies(&self) -> Result<(), BpiError> {
+        if self.has_buvid_cookies() {
+            return Ok(());
+        }
+        let bytes = self.get(SPI_ENDPOINT).send().await?.bytes().await?;
+        let resp = ApiEnvelope::<SpiBuvidData>::from_slice(&bytes)?;
+        let data = resp
+            .data
+            .ok_or_else(|| BpiError::parse("获取 buvid 失败"))?;
+        add_cookie_pairs(
+            &self.jar,
+            &[
+                ("buvid3".to_string(), data.b_3),
+                ("buvid4".to_string(), data.b_4),
+            ],
+        );
+        tracing::info!("游客 buvid3/buvid4 cookie 已补齐");
+        Ok(())
+    }
+
+    fn has_buvid_cookies(&self) -> bool {
+        let url = Url::parse(BILIBILI_URL).expect("static Bilibili URL is valid");
+        let Some(cookies) = self.jar.cookies(&url) else {
+            return false;
+        };
+        let pairs = parse_cookie_pairs(cookies.to_str().unwrap_or("")).unwrap_or_default();
+        let has = |name: &str| pairs.iter().any(|(k, v)| k.as_str() == name && !v.is_empty());
+        has("buvid3") && has("buvid4")
     }
 
     /// 返回当前账号信息。
@@ -580,6 +619,12 @@ impl BpiClient {
     }
 }
 
+#[derive(Deserialize)]
+struct SpiBuvidData {
+    b_3: String,
+    b_4: String,
+}
+
 fn add_cookie_pairs(jar: &reqwest::cookie::Jar, pairs: &[(String, String)]) {
     let url = Url::parse(BILIBILI_URL).expect("static Bilibili URL is valid");
     for (key, value) in pairs {
@@ -664,6 +709,21 @@ mod tests {
         let client = BpiClient::builder().cookie("buvid3=buvid").build()?;
 
         assert!(!client.has_login_cookies());
+        Ok(())
+    }
+
+    #[test]
+    fn has_buvid_cookies_requires_both_guest_cookies() -> Result<(), BpiError> {
+        let empty = BpiClient::builder().build()?;
+        assert!(!empty.has_buvid_cookies());
+
+        let only_b3 = BpiClient::builder().cookie("buvid3=buvid").build()?;
+        assert!(!only_b3.has_buvid_cookies());
+
+        let both = BpiClient::builder()
+            .cookie("buvid3=buvid; buvid4=buvid4")
+            .build()?;
+        assert!(both.has_buvid_cookies());
         Ok(())
     }
 
