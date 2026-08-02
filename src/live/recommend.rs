@@ -114,7 +114,7 @@ mod tests {
     #[tokio::test]
     async fn test_get_live_recommend() -> Result<(), Box<BpiError>> {
         let bpi = BpiClient::new().expect("client should build");
-        let data = bpi.live().recommend().await?;
+        let data = bpi.live().recommend(Some(0)).await?;
 
         assert!(!data.recommend_room_list.is_empty());
         Ok(())

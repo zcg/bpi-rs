@@ -139,12 +139,20 @@ impl<'a> LiveClient<'a> {
             .await
     }
 
-    /// 获取 Web 首页直播推荐列表。
-    pub async fn recommend(&self) -> BpiResult<RecommendData> {
+    /// 获取 Web 首页直播推荐列表（滚动分页，每页约 12 条，page 从 0 起）。
+    pub async fn recommend(&self, page: Option<i32>) -> BpiResult<RecommendData> {
+        let mut query = vec![
+            ("platform", "web".to_string()),
+            ("web_location", "333.1007".to_string()),
+        ];
+        if let Some(page) = page {
+            query.push(("page", page.to_string()));
+        }
+
         self.client
             .get(RECOMMEND_ENDPOINT)
             .with_bilibili_headers()
-            .query(&[("platform", "web"), ("web_location", "333.1007")])
+            .query(&query)
             .send_bpi_payload("live.recommend")
             .await
     }
@@ -603,7 +611,7 @@ mod tests {
         assert_area_list_future(live.area_list());
         assert_room_info_future(live.room_info(23_174_842));
         assert_stream_future(live.stream(14_073_662, Some("web"), None, Some(10_000)));
-        assert_recommend_future(live.recommend());
+        assert_recommend_future(live.recommend(None));
         assert_version_future(live.version());
         Ok(())
     }
