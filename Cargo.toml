@@ -128,8 +128,10 @@ uuid = { version = "1.18", features = ["v4"], optional = true }
 
 tokio-util = { version = "0.7", features = ["codec"] }
 serde_with = "3.14"
-# 直播实时弹幕 WebSocket
-tokio-tungstenite = { version = "0.24", optional = true }
+# 直播实时弹幕 WebSocket（rustls-tls：wss:// 弹幕接入点需要 TLS）
+tokio-tungstenite = { version = "0.24", optional = true, features = [
+  "rustls-tls-webpki-roots",
+] }
 futures-util = { version = "0.3", optional = true }
 brotli = { version = "7", optional = true }
 
