@@ -40,6 +40,23 @@ impl TransportResponse {
 
         Ok(TransportEnvelope { metadata, envelope })
     }
+
+    /// 若响应 `data.v_voucher` 非空则返回风控凭证。
+    ///
+    /// 风控接口在成功响应（`code=0`）的 payload 里携带 `v_voucher`，宿主可用它
+    /// 走 [`crate::misc::gaia`] 的 `gaia_vgate_register` / `gaia_vgate_validate`
+    /// 换取 gaia_vtoken。为定位风控凭证多解析一次 JSON，仅用于需要检测的接口。
+    pub fn v_voucher(&self) -> Option<String> {
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&self.body) else {
+            return None;
+        };
+        value
+            .get("data")
+            .and_then(|data| data.get("v_voucher"))
+            .and_then(serde_json::Value::as_str)
+            .filter(|voucher| !voucher.is_empty())
+            .map(str::to_string)
+    }
 }
 
 impl<T> TransportEnvelope<T> {
@@ -183,6 +200,59 @@ mod tests {
         let err = response.decode_api_envelope::<Payload>().unwrap_err();
 
         assert_eq!(err.response_body(), Some(body.as_ref()));
+    }
+
+    #[test]
+    fn v_voucher_returns_risk_control_voucher_from_payload() {
+        let response = TransportResponse {
+            metadata: ResponseMetadata {
+                status: 200,
+                duration: Duration::from_millis(12),
+                api_code: None,
+            },
+            body: Bytes::from_static(
+                br#"{ "code": 0, "message": "0", "data": { "v_voucher": "voucher-abc" } }"#,
+            ),
+        };
+
+        assert_eq!(response.v_voucher(), Some("voucher-abc".to_string()));
+    }
+
+    #[test]
+    fn v_voucher_ignores_empty_or_absent_voucher() {
+        let no_voucher = TransportResponse {
+            metadata: ResponseMetadata {
+                status: 200,
+                duration: Duration::from_millis(12),
+                api_code: None,
+            },
+            body: Bytes::from_static(br#"{ "code": 0, "data": { "keyword": "rust" } }"#),
+        };
+        assert_eq!(no_voucher.v_voucher(), None);
+
+        let empty_voucher = TransportResponse {
+            metadata: ResponseMetadata {
+                status: 200,
+                duration: Duration::from_millis(12),
+                api_code: None,
+            },
+            body: Bytes::from_static(br#"{ "code": 0, "data": { "v_voucher": "" } }"#),
+        };
+        assert_eq!(empty_voucher.v_voucher(), None);
+    }
+
+    #[test]
+    fn v_voucher_returns_none_for_non_json_body() {
+        let response = TransportResponse {
+            metadata: ResponseMetadata {
+                status: 200,
+                duration: Duration::from_millis(12),
+                api_code: None,
+            },
+            body: Bytes::from_static(br#"not json"#),
+        };
+
+        assert_eq!(response.v_voucher(), None);
     }
 
     #[test]

@@ -146,7 +146,12 @@ impl<'a> SearchClient<'a> {
     where
         T: serde::de::DeserializeOwned,
     {
-        // 对齐 PiliPlus `searchByType`：固定公共参数与业务参数一起参与 WBI 签名。
+        // 对齐 PiliPlus `searchByType`：已注入 gaia_vtoken 时携带它参与 WBI 签名，
+        // 风控通过后重放即可自动恢复。
+        if let Some(token) = self.client.gaia_vtoken_value() {
+            query_pairs.push(("gaia_vtoken", token));
+        }
+        // 固定公共参数与业务参数一起参与 WBI 签名。
         query_pairs.extend(typed_search_public_pairs());
 
         // 提取 search_type 与 keyword 构造 referer（PiliPlus 用 `Uri.encodeFull(keyword)`）。
@@ -171,7 +176,7 @@ impl<'a> SearchClient<'a> {
             .header("Origin", "https://search.bilibili.com")
             .header("Referer", referer)
             .query(&signed_params)
-            .send_bpi_payload(endpoint_label)
+            .send_bpi_payload_gaia(endpoint_label)
             .await
     }
 }

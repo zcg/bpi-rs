@@ -143,6 +143,15 @@ pub enum BpiError {
     #[error("missing response data")]
     MissingData,
 
+    /// 接口在 `data` 中返回 `v_voucher`，请求触发风控。
+    ///
+    /// 恢复流程（对齐 PiliPlus `RequestUtils.validate`）：用 [`crate::misc::gaia`]
+    /// 的 `gaia_vgate_register` 注册会话 → 宿主完成极验人机验证 →
+    /// `gaia_vgate_validate` 得到 `grisk_id`（即 gaia_vtoken）→
+    /// 调用 [`crate::BpiClient::set_gaia_vtoken`] 后重放原请求即自动恢复。
+    #[error("触发风控，需 gaia 人机验证")]
+    RiskControl { v_voucher: String },
+
     /// 当前解析器不支持该响应格式。
     #[error("unsupported response: {message}")]
     UnsupportedResponse { message: String },
@@ -169,6 +178,13 @@ impl BpiError {
     pub(crate) fn response_decode(source: serde_json::Error, body: Bytes) -> Self {
         Self::ResponseDecode {
             error: ResponseDecodeError::new(source, body),
+        }
+    }
+
+    /// 创建风控错误（携带接口返回的 `v_voucher` 凭证）。
+    pub fn risk_control(v_voucher: impl Into<String>) -> Self {
+        BpiError::RiskControl {
+            v_voucher: v_voucher.into(),
         }
     }
 }
@@ -244,6 +260,16 @@ impl BpiError {
         }
     }
 
+    /// 返回风控错误携带的 `v_voucher` 凭证。
+    ///
+    /// 配合 [`crate::misc::gaia`] 的 `gaia_vgate_register` 发起人机验证。
+    pub fn v_voucher(&self) -> Option<&str> {
+        match self {
+            BpiError::RiskControl { v_voucher } => Some(v_voucher),
+            _ => None,
+        }
+    }
+
     /// 获取错误分类
     pub fn category(&self) -> ErrorCategory {
         match self {
@@ -259,6 +285,7 @@ impl BpiError {
             BpiError::Authentication { .. } => ErrorCategory::Auth,
             BpiError::Auth { .. } => ErrorCategory::Auth,
             BpiError::MissingData => ErrorCategory::Request,
+            BpiError::RiskControl { .. } => ErrorCategory::Business,
             BpiError::UnsupportedResponse { .. } => ErrorCategory::Request,
         }
     }
@@ -326,7 +353,9 @@ impl BpiError {
 
     /// 判断是否为风控拦截
     pub fn is_risk_control(&self) -> bool {
-        matches!(self.code(), Some(-352) | Some(-412)) || matches!(self.http_status(), Some(412))
+        matches!(self, BpiError::RiskControl { .. })
+            || matches!(self.code(), Some(-352) | Some(-412))
+            || matches!(self.http_status(), Some(412))
     }
 
     /// 判断是否为业务逻辑错误
@@ -382,6 +411,16 @@ mod tests {
         assert!(BpiError::from_code(-352).is_risk_control());
         assert!(BpiError::from_code(-412).is_risk_control());
         assert!(BpiError::http(412).is_risk_control());
+    }
+
+    #[test]
+    fn risk_control_error_exposes_v_voucher() {
+        let err = BpiError::risk_control("voucher-abc");
+
+        assert!(err.is_risk_control());
+        assert_eq!(err.semantic_error(), Some("risk_control"));
+        assert_eq!(err.category(), ErrorCategory::Business);
+        assert_eq!(err.v_voucher(), Some("voucher-abc"));
     }
 
     #[test]

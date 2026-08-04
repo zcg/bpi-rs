@@ -336,13 +336,18 @@ impl SearchTrendingRankingParams {
 impl<'a> SearchClient<'a> {
     /// 执行综合搜索，一次返回视频、用户、番剧等多类结果。
     pub async fn all(&self, params: SearchAllParams) -> BpiResult<SearchAllData> {
-        let signed_params = self.client.sign_wbi_params(params.query_pairs()).await?;
+        // 已注入 gaia_vtoken 时携带它参与 WBI 签名，风控通过后重放即恢复。
+        let mut pairs = params.query_pairs();
+        if let Some(token) = self.client.gaia_vtoken_value() {
+            pairs.push(("gaia_vtoken", token));
+        }
+        let signed_params = self.client.sign_wbi_params(pairs).await?;
 
         self.client
             .get(SEARCH_ALL_ENDPOINT)
             .with_bilibili_headers()
             .query(&signed_params)
-            .send_bpi_payload("search.all")
+            .send_bpi_payload_gaia("search.all")
             .await
     }
 

@@ -2,14 +2,19 @@
 //
 // [查看 API 文档](https://github.com/SocialSisterYi/bilibili-API-collect/tree/master/docs/video)
 
+use crate::AppSigner;
 use crate::BilibiliRequest;
 use crate::BpiError;
 use crate::response::BpiResult;
 use crate::video::VideoClient;
 use serde::{Deserialize, Serialize};
 
-const LIKE_ENDPOINT: &str = "https://api.bilibili.com/x/web-interface/archive/like";
-const COIN_ENDPOINT: &str = "https://api.bilibili.com/x/web-interface/coin/add";
+// 点赞/投币走 APP 端接口（app.bilibili.com + appkey 签名），与开源客户端
+// PiliPlus 一致（`lib/http/api.dart` 的 likeVideo/coinVideo 已从 web 接口
+// 切换到 `x/v2/view/*`）。Web 端写接口（`x/web-interface/archive/like`、
+// `x/web-interface/coin/add`）对登录 cookie 常触发 -403 账号异常风控。
+const APP_LIKE_ENDPOINT: &str = "https://app.bilibili.com/x/v2/view/like";
+const APP_COIN_ENDPOINT: &str = "https://app.bilibili.com/x/v2/view/coin/add";
 const COIN_STATUS_ENDPOINT: &str = "https://api.bilibili.com/x/web-interface/archive/coins";
 const FAVORITE_ENDPOINT: &str = "https://api.bilibili.com/x/v3/fav/resource/deal";
 
@@ -107,13 +112,6 @@ impl VideoLikeParams {
 
         Ok(Self { video_id, like })
     }
-
-    fn form_pairs(&self, csrf: &str) -> Vec<(&'static str, String)> {
-        let mut pairs = self.video_id.form_pairs();
-        pairs.push(("like", self.like.to_string()));
-        pairs.push(("csrf", csrf.to_string()));
-        pairs
-    }
 }
 
 /// 视频投币操作的参数。
@@ -147,14 +145,6 @@ impl VideoCoinParams {
     pub fn select_like(mut self, select_like: bool) -> Self {
         self.select_like = u8::from(select_like);
         self
-    }
-
-    fn form_pairs(&self, csrf: &str) -> Vec<(&'static str, String)> {
-        let mut pairs = self.video_id.form_pairs();
-        pairs.push(("multiply", self.multiply.to_string()));
-        pairs.push(("select_like", self.select_like.to_string()));
-        pairs.push(("csrf", csrf.to_string()));
-        pairs
     }
 }
 
@@ -228,28 +218,60 @@ impl<'a> VideoClient<'a> {
     }
 
     /// 点赞或取消点赞视频，并返回可选的标准 payload 结果。
+    ///
+    /// 走 APP 端接口 `x/v2/view/like`（appkey 签名 + `access_key` 鉴权），
+    /// `like` 语义为 1=点赞、2=取消（内部映射为 APP 的 0=点赞、1=取消）。
+    /// 仅传 bvid 时本地转换为 aid（PiliPlus `IdUtils.bv2av` 同款算法）。
+    /// 需要 APP 登录令牌 [`crate::BpiClient::set_access_token`]。
     pub async fn like(&self, params: VideoLikeParams) -> BpiResult<Option<serde_json::Value>> {
         let csrf = self.client.csrf()?;
+        let access_key = self.client.access_key()?;
+        let signer = AppSigner::android();
+        let ts = AppSigner::now();
+
+        let mut pairs = vec![
+            ("aid", resolve_aid(&params.video_id)?.to_string()),
+            // web 1=赞/2=取消 → APP 0=赞/1=取消
+            ("like", if params.like == 1 { "0" } else { "1" }.to_string()),
+            ("csrf", csrf),
+            ("access_key", access_key),
+        ];
+        append_app_sign(&mut pairs, &signer, ts)?;
 
         self.client
-            .post(LIKE_ENDPOINT)
+            .post(APP_LIKE_ENDPOINT)
             .with_bilibili_headers()
-            .form(&params.form_pairs(&csrf))
+            .form(&pairs)
             .send_bpi_optional_payload("video.like")
             .await
     }
 
     /// 给视频投币，并返回标准 payload 结果。
     ///
-    /// Bilibili 的 Web endpoint 需要包含 `buvid3` 的正常登录 cookie 集合；
-    /// 即使存在 `SESSDATA` 和 `bili_jct`，缺少它的账号也可能触发风控。
+    /// 走 APP 端接口 `x/v2/view/coin/add`（appkey 签名 + `access_key` 鉴权），
+    /// 与 PiliPlus `VideoHttp.coinVideo` 一致。仅传 bvid 时本地转换为 aid。
     pub async fn coin(&self, params: VideoCoinParams) -> BpiResult<CoinData> {
         let csrf = self.client.csrf()?;
+        let access_key = self.client.access_key()?;
+        let signer = AppSigner::android();
+        let ts = AppSigner::now();
+
+        let mut pairs = vec![
+            ("aid", resolve_aid(&params.video_id)?.to_string()),
+            ("multiply", params.multiply.to_string()),
+            ("select_like", params.select_like.to_string()),
+            ("csrf", csrf),
+            ("access_key", access_key),
+        ];
+        if !params.video_id.bvid.is_empty() {
+            pairs.push(("bvid", params.video_id.bvid.clone()));
+        }
+        append_app_sign(&mut pairs, &signer, ts)?;
 
         self.client
-            .post(COIN_ENDPOINT)
+            .post(APP_COIN_ENDPOINT)
             .with_bilibili_headers()
-            .form(&params.form_pairs(&csrf))
+            .form(&pairs)
             .send_bpi_payload("video.coin")
             .await
     }
@@ -265,6 +287,61 @@ impl<'a> VideoClient<'a> {
             .send_bpi_payload("video.favorite")
             .await
     }
+}
+
+/// 解析 APP 接口必需的 `aid`：参数已含 aid 直接取；仅含 bvid 时本地
+/// bv2av 转换（与 PiliPlus `IdUtils.bv2av` 一致）。
+fn resolve_aid(video_id: &LegacyVideoIdForm) -> BpiResult<u64> {
+    if video_id.aid != "0" {
+        return video_id
+            .aid
+            .parse::<u64>()
+            .map_err(|_| BpiError::invalid_parameter("aid", "invalid numeric aid"));
+    }
+    if !video_id.bvid.is_empty() {
+        return bv2av(&video_id.bvid)
+            .ok_or_else(|| BpiError::invalid_parameter("bvid", "malformed bvid"));
+    }
+    Err(BpiError::invalid_parameter("video_id", "aid or bvid is required"))
+}
+
+/// 为 APP 接口请求追加 `appkey`/`ts`/`sign` 签名参数。
+fn append_app_sign(
+    pairs: &mut Vec<(&str, String)>,
+    signer: &AppSigner,
+    ts: u64,
+) -> BpiResult<()> {
+    let sign = signer.sign_at(pairs.iter().map(|(k, v)| (*k, v.as_str())), ts)?;
+    pairs.push(("appkey", signer.appkey().to_string()));
+    pairs.push(("ts", ts.to_string()));
+    pairs.push(("sign", sign));
+    Ok(())
+}
+
+/// bvid → aid（B 站公开算法，逐行对齐 PiliPlus `lib/utils/id_utils.dart`）。
+const BVID_XOR: u64 = 23_442_827_791_579;
+const BVID_MASK: u64 = 2_251_799_813_685_247; // 2^51 - 1
+const BVID_BASE: u64 = 58;
+const BVID_TABLE: &[u8; 58] = b"FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf";
+
+fn bv2av(bvid: &str) -> Option<u64> {
+    let bytes = bvid.as_bytes();
+    if bytes.len() < 12 || &bytes[..3] != b"BV1" {
+        return None;
+    }
+
+    // 去掉 "BV1"，剩余 9 个有效字符（PiliPlus `sublist(3)` 后 swap(0,6)/(1,4)）。
+    let mut seq = [0u8; 9];
+    seq.copy_from_slice(&bytes[3..12]);
+    seq.swap(0, 6);
+    seq.swap(1, 4);
+
+    let mut tmp: u64 = 0;
+    for byte in seq {
+        let idx = BVID_TABLE.iter().position(|&c| c == byte)? as u64;
+        tmp = tmp * BVID_BASE + idx;
+    }
+    Some((tmp & BVID_MASK) ^ BVID_XOR)
 }
 
 fn legacy_video_id_form(
@@ -346,7 +423,7 @@ mod tests {
 
     use super::{
         VideoCoinParams, VideoCoinStatusParams, VideoFavoriteParams, VideoLikeParams,
-        legacy_video_id_form, validate_coin_multiply,
+        bv2av, legacy_video_id_form, resolve_aid, validate_coin_multiply,
     };
 
     #[test]
@@ -376,17 +453,21 @@ mod tests {
     }
 
     #[test]
-    fn video_like_params_serializes_aid() -> Result<(), BpiError> {
-        let params = VideoLikeParams::from_aid(170001, 1)?;
+    fn bv2av_converts_known_bvids() {
+        // 已知对应（PiliPlus av2bv 反算验证）：BV1xx411c7mD = av2，
+        // BV17x411w7KC = av170001。
+        assert_eq!(bv2av("BV1xx411c7mD"), Some(2));
+        assert_eq!(bv2av("BV17x411w7KC"), Some(170001));
+        // 非标准 bvid 拒绝。
+        assert_eq!(bv2av("bv17x411w7kc"), None);
+        assert_eq!(bv2av("BV1xx411"), None);
+    }
 
-        assert_eq!(
-            params.form_pairs("csrf-token"),
-            vec![
-                ("aid", "170001".to_string()),
-                ("like", "1".to_string()),
-                ("csrf", "csrf-token".to_string()),
-            ]
-        );
+    #[test]
+    fn resolve_aid_falls_back_to_bv2av_for_bvid_only() -> Result<(), BpiError> {
+        let params = VideoLikeParams::from_bvid("BV17x411w7KC", 1)?;
+
+        assert_eq!(resolve_aid(&params.video_id)?, 170001);
         Ok(())
     }
 
@@ -394,15 +475,8 @@ mod tests {
     fn video_coin_params_defaults_select_like_to_false() -> Result<(), BpiError> {
         let params = VideoCoinParams::from_bvid("BV1xx411c7mD", 2)?;
 
-        assert_eq!(
-            params.form_pairs("csrf-token"),
-            vec![
-                ("bvid", "BV1xx411c7mD".to_string()),
-                ("multiply", "2".to_string()),
-                ("select_like", "0".to_string()),
-                ("csrf", "csrf-token".to_string()),
-            ]
-        );
+        assert_eq!(params.multiply, 2);
+        assert_eq!(params.select_like, 0);
         Ok(())
     }
 

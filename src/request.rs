@@ -34,6 +34,19 @@ pub trait BilibiliRequest {
         Self: Sized + Send,
         T: DeserializeOwned;
 
+    /// 发送 payload 请求，并检测响应 `data.v_voucher` 风控凭证。
+    ///
+    /// 风控接口会伪装成成功响应（`code=0`），仅在 payload 里携带 `v_voucher`。
+    /// 检测到后返回 [`BpiError::RiskControl`]，宿主据此发起 gaia 人机验证并
+    /// 通过 [`crate::BpiClient::set_gaia_vtoken`] 注入凭证后重放请求。
+    fn send_bpi_payload_gaia<T>(
+        self,
+        operation_name: &str,
+    ) -> impl std::future::Future<Output = Result<T, BpiError>> + Send
+    where
+        Self: Sized + Send,
+        T: DeserializeOwned;
+
     fn log_url(self, operation_name: &str) -> Self;
 }
 
@@ -81,6 +94,23 @@ impl BilibiliRequest for RequestBuilder {
             ReqwestTransport::send_request_builder(self.log_url(operation_name), operation_name)
                 .await?;
         let result = decode_bpi_optional_payload_response(operation_name, &response)?;
+
+        log_success(operation_name, start);
+        Ok(result)
+    }
+
+    async fn send_bpi_payload_gaia<T>(self, operation_name: &str) -> Result<T, BpiError>
+    where
+        T: DeserializeOwned,
+    {
+        let start = Instant::now();
+        let response =
+            ReqwestTransport::send_request_builder(self.log_url(operation_name), operation_name)
+                .await?;
+        if let Some(voucher) = response.v_voucher() {
+            return Err(BpiError::risk_control(voucher));
+        }
+        let result = decode_bpi_payload_response(operation_name, &response)?;
 
         log_success(operation_name, start);
         Ok(result)

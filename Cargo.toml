@@ -68,7 +68,8 @@ live = [
 login = []
 manga = []
 message = ["dep:uuid"]
-misc = []
+# misc 模块的 shop（会员购小店）与 gaia 依赖 login 的 APP 签名类型。
+misc = ["login"]
 note = []
 opus = []
 search = []

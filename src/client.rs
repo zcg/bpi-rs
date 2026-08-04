@@ -231,6 +231,8 @@ impl BpiClientBuilder {
             referer: validate_header("referer", &self.referer)?,
             origin: validate_header("origin", &self.origin)?,
             cookie_header: Mutex::new(cookie_header),
+            access_token: Mutex::new(None),
+            gaia_vtoken: Mutex::new(None),
             wbi_key_cache: WbiKeyCache::default(),
         })
     }
@@ -245,6 +247,14 @@ pub struct BpiClient {
     referer: HeaderValue,
     origin: HeaderValue,
     cookie_header: Mutex<Option<String>>,
+    /// APP 端登录令牌（access_key）。PiliPlus 等客户端用它鉴权 APP 写接口
+    /// （点赞/投币走 `app.bilibili.com/x/v2/view/*`）；web 扫码登录拿不到它，
+    /// 需 TV 扫码/短信登录后保存。
+    access_token: Mutex<Option<String>>,
+    /// Gaia 风控验证令牌（`grisk_id`）。搜索等接口触发风控后，宿主完成
+    /// 极验人机验证，通过 `set_gaia_vtoken` 注入；此后所有 B 站请求自动带
+    /// `x-bili-gaia-vtoken` cookie，搜索请求额外带 `gaia_vtoken` 参数。
+    gaia_vtoken: Mutex<Option<String>>,
     wbi_key_cache: WbiKeyCache,
 }
 
@@ -281,8 +291,66 @@ impl BpiClient {
             .cookie_header
             .lock()
             .expect("cookie header mutex poisoned") = None;
+        *self
+            .access_token
+            .lock()
+            .expect("access token mutex poisoned") = None;
         expire_auth_cookies(&self.jar);
         tracing::info!("Bilibili account cleared");
+    }
+
+    /// 设置 APP 端登录令牌（access_key），供 `app.bilibili.com` 写接口鉴权。
+    ///
+    /// 来源：TV 扫码登录（`login.tv_qr_poll` 的 `access_token`）或短信登录
+    /// （`token_info.access_token`）。`set_account_from_cookie_str` 不包含它。
+    pub fn set_access_token(&self, token: impl Into<String>) {
+        *self
+            .access_token
+            .lock()
+            .expect("access token mutex poisoned") = Some(token.into());
+    }
+
+    /// 读取 APP 端登录令牌（access_key）。
+    ///
+    /// # Errors
+    ///
+    /// 未设置时返回错误（web 扫码登录等不含 access_key 的登录态无法调用
+    /// APP 写接口；需 TV 扫码/短信重新登录获取）。
+    pub fn access_key(&self) -> Result<String, BpiError> {
+        self.access_token
+            .lock()
+            .expect("access token mutex poisoned")
+            .clone()
+            .ok_or_else(|| BpiError::auth("缺少 access_key，请重新扫码登录"))
+    }
+
+    /// 设置 Gaia 风控验证令牌（`grisk_id`）。
+    ///
+    /// 触发风控后，先用 [`crate::misc::gaia`] 的 `gaia_vgate_register` /
+    /// `gaia_vgate_validate` 完成极验验证拿到 `grisk_id`，再注入到这里。
+    /// 此后所有 B 站请求自动带 `x-bili-gaia-vtoken` cookie，搜索请求额外带
+    /// `gaia_vtoken` 参数，重放原请求即恢复。令牌与设备环境绑定，不随
+    /// [`BpiClient::clear_account`] 清除。
+    pub fn set_gaia_vtoken(&self, token: impl Into<String>) {
+        *self
+            .gaia_vtoken
+            .lock()
+            .expect("gaia vtoken mutex poisoned") = Some(token.into());
+    }
+
+    /// 清除 Gaia 风控验证令牌。
+    pub fn clear_gaia_vtoken(&self) {
+        *self
+            .gaia_vtoken
+            .lock()
+            .expect("gaia vtoken mutex poisoned") = None;
+    }
+
+    pub(crate) fn gaia_vtoken_value(&self) -> Option<String> {
+        self.gaia_vtoken
+            .lock()
+            .expect("gaia vtoken mutex poisoned")
+            .clone()
     }
 
     /// 从原始 Cookie 请求头字符串设置账号信息。
@@ -328,7 +396,11 @@ impl BpiClient {
     /// 在 WBI 签名接口（如 `getDanmuInfo`）上会被直接拒绝。这里通过
     /// `/x/frontend/finger/spi` 一次性补齐：spi 只返回明文，不 Set-Cookie，
     /// 需手动种入 jar。已具备时零网络开销直接返回。
-    pub(crate) async fn ensure_buvid_cookies(&self) -> Result<(), BpiError> {
+    ///
+    /// 宿主应在启动后（构建 client、注入持久化 cookie 之后）调用一次——登录
+    /// cookie（SESSDATA/bili_jct）本身不含 buvid，写接口（点赞/投币）缺它会
+    /// 触发 -352 风控。
+    pub async fn ensure_buvid_cookies(&self) -> Result<(), BpiError> {
         if self.has_buvid_cookies() {
             return Ok(());
         }
@@ -409,14 +481,27 @@ impl BpiClient {
             return builder;
         }
 
+        // Gaia 风控令牌以 cookie 形式注入，与登录 cookie 合并下发。
+        let gaia_cookie = self
+            .gaia_vtoken_value()
+            .map(|token| format!("x-bili-gaia-vtoken={token}"));
+
         match self
             .cookie_header
             .lock()
             .expect("cookie header mutex poisoned")
             .as_ref()
         {
-            Some(cookie_header) => builder.header(COOKIE, cookie_header),
-            None => builder,
+            Some(cookie_header) => match gaia_cookie {
+                Some(gaia_cookie) => {
+                    builder.header(COOKIE, format!("{cookie_header}; {gaia_cookie}"))
+                }
+                None => builder.header(COOKIE, cookie_header),
+            },
+            None => match gaia_cookie {
+                Some(gaia_cookie) => builder.header(COOKIE, gaia_cookie),
+                None => builder,
+            },
         }
     }
 
