@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::recommend::Dimension;
 use crate::ids::{Aid, Bvid, Cid, Mid};
 
 /// `/x/web-interface/view` 返回的载荷。
@@ -93,6 +94,9 @@ pub struct VideoPage {
     pub part: String,
     /// 时长，单位秒。
     pub duration: u64,
+    /// 视频横竖屏信息（对齐 PiliPlus `ab2cWithDimension`，用于判断竖屏/横屏）。
+    #[serde(default)]
+    pub dimension: Option<Dimension>,
 }
 
 /// detail endpoint 返回的一个视频标签。

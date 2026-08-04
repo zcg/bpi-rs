@@ -143,7 +143,7 @@ impl AppSigner {
 /// 保留 `A-Z a-z 0-9` 与 `- _ . ! ~ * ' ( )`，空格编码为 `%20`，
 /// 其余字节按 UTF-8 编码为 `%XX`。与 WBI 签名的 [`crate::sign::wbi`]
 /// 编码不同：本编码不剔除 `!'()*` 保留字符。
-fn percent_encode(value: &str) -> String {
+pub(crate) fn percent_encode(value: &str) -> String {
     let mut result = String::new();
 
     for byte in value.bytes() {

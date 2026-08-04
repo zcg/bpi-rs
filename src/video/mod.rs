@@ -19,6 +19,7 @@ pub mod recommend;
 pub mod relation;
 pub mod report;
 pub mod snapshot;
+pub mod subtitle;
 pub mod summary;
 pub mod tags;
 pub mod video_zone;
@@ -43,6 +44,7 @@ pub use interaction::{
     VideoTripleParams, VideoTripleResult,
 };
 pub use model::{VideoDetail, VideoOwner, VideoPage, VideoRelated, VideoStat, VideoTag, VideoView};
+pub use recommend::Dimension;
 pub use params::{
     InteractiveVideoInfoParams, VideoAiSummaryParams, VideoDescParams, VideoDetailParams,
     VideoHomepageRecommendationsParams, VideoId, VideoOnlineTotalParams, VideoPageListParams,
@@ -58,3 +60,4 @@ pub use relation::{
     PgcEpisodeCommunity, PgcEpisodeCommunityParams, VideoRelationParams, VideoRelationStatus,
 };
 pub use report::VideoWatchProgressParams;
+pub use subtitle::{SubtitleContent, SubtitleFormat, SubtitleLine, SubtitleParams};

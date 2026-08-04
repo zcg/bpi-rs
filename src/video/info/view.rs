@@ -102,6 +102,9 @@ pub struct SubtitleListItem {
     pub lan_doc: String,
     pub is_lock: bool,
     pub subtitle_url: String,
+    /// 备用资源 url 地址（与 PiliPlus `Subtitle.fromJson` 对齐）
+    #[serde(default)]
+    pub subtitle_url_v2: Option<String>,
     #[serde(rename = "type")]
     pub sub_type: u8,
     pub id_str: String,

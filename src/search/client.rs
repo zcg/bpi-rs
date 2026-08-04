@@ -7,6 +7,7 @@ use crate::search::search_params::{
     SearchLiveRoomParams, SearchLiveUserParams, SearchMovieParams, SearchVideoParams,
 };
 use crate::search::suggest::{SearchSuggest, SearchSuggestParams};
+use crate::sign::app::percent_encode;
 use crate::{BilibiliRequest, BpiClient, BpiResult};
 
 const TYPED_ENDPOINT: &str = "https://api.bilibili.com/x/web-interface/wbi/search/type";
@@ -139,20 +140,63 @@ impl<'a> SearchClient<'a> {
 
     async fn typed_search<T>(
         &self,
-        query_pairs: Vec<(&'static str, String)>,
+        mut query_pairs: Vec<(&'static str, String)>,
         endpoint_label: &'static str,
     ) -> BpiResult<SearchData<T>>
     where
         T: serde::de::DeserializeOwned,
     {
+        // 对齐 PiliPlus `searchByType`：固定公共参数与业务参数一起参与 WBI 签名。
+        query_pairs.extend(typed_search_public_pairs());
+
+        // 提取 search_type 与 keyword 构造 referer（PiliPlus 用 `Uri.encodeFull(keyword)`）。
+        let search_type = query_pairs
+            .iter()
+            .find(|(key, _)| *key == "search_type")
+            .map(|(_, value)| value.clone())
+            .unwrap_or_default();
+        let keyword = query_pairs
+            .iter()
+            .find(|(key, _)| *key == "keyword")
+            .map(|(_, value)| value.clone())
+            .unwrap_or_default();
+
         let signed_params = self.client.get_wbi_sign2(query_pairs).await?;
+
+        let referer = typed_search_referer(&search_type, &keyword);
 
         self.client
             .get(TYPED_ENDPOINT)
+            .with_user_agent()
+            .header("Origin", "https://search.bilibili.com")
+            .header("Referer", referer)
             .query(&signed_params)
             .send_bpi_payload(endpoint_label)
             .await
     }
+}
+
+/// 对齐 PiliPlus `searchByType` 的固定公共参数。
+///
+/// `page_size=20`、`platform=pc`、`web_location=1430654` 随业务参数
+/// 一起经过 WBI 签名后再发送。
+fn typed_search_public_pairs() -> Vec<(&'static str, String)> {
+    vec![
+        ("page_size", "20".to_string()),
+        ("platform", "pc".to_string()),
+        ("web_location", "1430654".to_string()),
+    ]
+}
+
+/// 构造 `search.bilibili.com` 的 referer。
+///
+/// 对齐 PiliPlus `searchByType`：`origin`/`referer` 指向搜索站点，关键词
+/// 按 `Uri.encodeFull` 语义编码。
+fn typed_search_referer(search_type: &str, keyword: &str) -> String {
+    format!(
+        "https://search.bilibili.com/{search_type}?keyword={}",
+        percent_encode(keyword)
+    )
 }
 
 #[cfg(test)]
@@ -368,5 +412,25 @@ mod tests {
         assert_eq!(hotwords.request.url.as_str(), search.hotwords_endpoint());
         assert!(!hotwords.request.auth.requires_wbi());
         Ok(())
+    }
+
+    #[test]
+    fn typed_search_public_pairs_match_piliplus_common_params() {
+        assert_eq!(
+            super::typed_search_public_pairs(),
+            vec![
+                ("page_size", "20".to_string()),
+                ("platform", "pc".to_string()),
+                ("web_location", "1430654".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn typed_search_referer_percent_encodes_keyword() {
+        assert_eq!(
+            super::typed_search_referer("video", "Rust 教程"),
+            "https://search.bilibili.com/video?keyword=Rust%20%E6%95%99%E7%A8%8B"
+        );
     }
 }

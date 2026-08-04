@@ -424,6 +424,10 @@ pub struct SearchVideoParams {
     duration: Duration,
     tids: u32,
     page: u32,
+    /// 发布时间下限（Unix 秒），对应 `pubtime_begin_s`。
+    pub_begin: Option<i64>,
+    /// 发布时间上限（Unix 秒），对应 `pubtime_end_s`。
+    pub_end: Option<i64>,
 }
 
 impl SearchVideoParams {
@@ -434,6 +438,8 @@ impl SearchVideoParams {
             duration: Duration::All,
             tids: 0,
             page: 1,
+            pub_begin: None,
+            pub_end: None,
         })
     }
 
@@ -457,15 +463,39 @@ impl SearchVideoParams {
         Ok(self)
     }
 
+    /// 按发布时间下限筛选（Unix 秒时间戳）。
+    ///
+    /// 对齐 PiliPlus `searchByType` 的 `pubBegin`（`pubtime_begin_s`）。
+    /// 例如筛选近一周发布的视频：`with_pub_begin(now - 7 * 86400)`。
+    pub fn with_pub_begin(mut self, timestamp: i64) -> Self {
+        self.pub_begin = Some(timestamp);
+        self
+    }
+
+    /// 按发布时间上限筛选（Unix 秒时间戳）。
+    ///
+    /// 对齐 PiliPlus `searchByType` 的 `pubEnd`（`pubtime_end_s`）。
+    pub fn with_pub_end(mut self, timestamp: i64) -> Self {
+        self.pub_end = Some(timestamp);
+        self
+    }
+
     pub(crate) fn query_pairs(&self) -> Vec<(&'static str, String)> {
-        vec![
+        let mut pairs = vec![
             ("search_type", SearchType::Video.as_str().to_string()),
             ("keyword", self.keyword.clone()),
             ("order", self.order.as_str().to_string()),
             ("duration", self.duration.as_num().to_string()),
             ("tids", self.tids.to_string()),
             ("page", self.page.to_string()),
-        ]
+        ];
+        if let Some(begin) = self.pub_begin {
+            pairs.push(("pubtime_begin_s", begin.to_string()));
+        }
+        if let Some(end) = self.pub_end {
+            pairs.push(("pubtime_end_s", end.to_string()));
+        }
+        pairs
     }
 }
 
@@ -695,6 +725,28 @@ mod tests {
                 ("duration", "2".to_string()),
                 ("tids", "171".to_string()),
                 ("page", "2".to_string()),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn search_video_params_serializes_pubtime_filter() -> Result<(), BpiError> {
+        let params = SearchVideoParams::new("rust")?
+            .with_pub_begin(1_720_000_000)
+            .with_pub_end(1_750_000_000);
+
+        assert_eq!(
+            params.query_pairs(),
+            vec![
+                ("search_type", "video".to_string()),
+                ("keyword", "rust".to_string()),
+                ("order", "totalrank".to_string()),
+                ("duration", "0".to_string()),
+                ("tids", "0".to_string()),
+                ("page", "1".to_string()),
+                ("pubtime_begin_s", "1720000000".to_string()),
+                ("pubtime_end_s", "1750000000".to_string()),
             ]
         );
         Ok(())

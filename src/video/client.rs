@@ -1,5 +1,5 @@
 use crate::request::BilibiliRequest;
-use crate::{BpiClient, BpiResult};
+use crate::{BpiClient, BpiError, BpiResult};
 
 use super::collection::{
     GetSeasonsArchivesData, GetSeasonsSeriesData, GetSeriesArchivesData, GetSeriesData,
@@ -21,6 +21,7 @@ use super::player::{PLAYER_INFO_V2_ENDPOINT, PlayerInfoResponseData};
 use super::recommend::{
     HOMEPAGE_RECOMMENDATIONS_ENDPOINT, RELATED_VIDEOS_ENDPOINT, RcmdFeedResponseData, RelatedVideo,
 };
+use super::subtitle::{SubtitleContent, SubtitleParams};
 use super::summary::{AI_SUMMARY_ENDPOINT, AiSummaryResponseData};
 use super::tags::{TAGS_ENDPOINT, VideoTag};
 use super::videostream_url::{PLAY_URL_ENDPOINT, PlayUrlResponseData};
@@ -200,6 +201,25 @@ impl<'a> VideoClient<'a> {
             .query(&params)
             .send_bpi_payload("video.player_info_v2")
             .await
+    }
+
+    /// 下载并解析字幕正文（`subtitle_url` 指向的 JSON）。
+    ///
+    /// 对齐 PiliPlus `VideoHttp.vttSubtitles`：自动为协议相对地址补全 `https://`，
+    /// 返回 `body` 数组（`{from, to, content}`）。需要 WBI 播放器信息的字幕轨道，
+    /// 见 [`VideoClient::player_info_v2`] 的 `subtitle.subtitles`；未登录时该字段为空，
+    /// 可先用弹幕元数据接口 `danmaku::dm_view` 获取字幕列表。
+    pub async fn subtitle(&self, params: SubtitleParams) -> BpiResult<SubtitleContent> {
+        let bytes = self
+            .client
+            .get(params.url())
+            .send_request("video.subtitle")
+            .await?;
+
+        let content = serde_json::from_slice(&bytes).map_err(|source| {
+            BpiError::response_decode(source, bytes)
+        })?;
+        Ok(content)
     }
 
     /// 获取与某个视频相关的视频。
@@ -413,6 +433,9 @@ mod tests {
             "BV1xx411c7mD".parse()?,
             Cid::new(62131)?,
         )));
+        std::mem::drop(video.subtitle(SubtitleParams::new(
+            "//aisubtitle.hdslb.com/bfs/subtitle/abc.json",
+        )?));
         std::mem::drop(
             video.related_videos(VideoRelatedParams::from_bvid("BV1xx411c7mD".parse()?)),
         );

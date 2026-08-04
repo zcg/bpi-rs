@@ -5,6 +5,7 @@ use crate::danmaku::danmaku_xml::{DanmakuXml, DanmakuXmlListParams, parse_deflat
 use crate::danmaku::history::DanmakuHistoryDatesParams;
 use crate::danmaku::snapshot::DanmakuSnapshotParams;
 use crate::danmaku::thumbup::{DanmakuThumbupStatsParams, ThumbupStatsMap};
+use crate::danmaku::view::{DanmakuViewParams, DanmakuViewResponseData};
 use crate::danmaku::web::{DanmakuHistoryBytesParams, DanmakuSegmentParams, DanmakuWebViewParams};
 use crate::{BilibiliRequest, BpiClient, BpiResult};
 
@@ -12,6 +13,7 @@ const HISTORY_DATES_ENDPOINT: &str = "https://api.bilibili.com/x/v2/dm/history/i
 const SNAPSHOT_ENDPOINT: &str = "https://api.bilibili.com/x/v2/dm/ajax";
 const THUMBUP_STATS_ENDPOINT: &str = "https://api.bilibili.com/x/v2/dm/thumbup/stats";
 const ADV_STATE_ENDPOINT: &str = "https://api.bilibili.com/x/dm/adv/state";
+const DM_VIEW_ENDPOINT: &str = "https://api.bilibili.com/x/v2/dm/view";
 const WEB_SEG_ENDPOINT: &str = "https://api.bilibili.com/x/v2/dm/web/seg.so";
 const WEB_SEG_WBI_ENDPOINT: &str = "https://api.bilibili.com/x/v2/dm/wbi/web/seg.so";
 const WEB_VIEW_ENDPOINT: &str = "https://api.bilibili.com/x/v2/dm/web/view";
@@ -125,6 +127,19 @@ impl<'a> DanmakuClient<'a> {
             .get(ADV_STATE_ENDPOINT)
             .query(&params.query_pairs())
             .send_bpi_payload("danmaku.adv.state")
+            .await
+    }
+
+    /// 获取弹幕元数据（Web JSON 版 `DmView`）。
+    ///
+    /// 与 PiliPlus `DmGrpc.dmView` 对应（gRPC 的 Web JSON 等价实现）。未登录时
+    /// `x/player/wbi/v2` 返回的字幕列表为空，可回退此接口的 `data.subtitle` 获取
+    /// 字幕轨道，再配合 `VideoClient::subtitle` 下载正文。
+    pub async fn dm_view(&self, params: DanmakuViewParams) -> BpiResult<DanmakuViewResponseData> {
+        self.client
+            .get(DM_VIEW_ENDPOINT)
+            .query(&params.query_pairs())
+            .send_bpi_payload("danmaku.dm_view")
             .await
     }
 

@@ -8,6 +8,7 @@ pub mod history;
 
 pub mod snapshot;
 pub mod thumbup;
+pub mod view;
 pub mod web;
 
 pub use action::{
@@ -22,4 +23,7 @@ pub use filter::{
 pub use history::DanmakuHistoryDatesParams;
 pub use snapshot::DanmakuSnapshotParams;
 pub use thumbup::DanmakuThumbupStatsParams;
+pub use view::{
+    DanmakuViewParams, DanmakuViewResponseData, DanmakuViewSubtitle, DanmakuViewSubtitleItem,
+};
 pub use web::{DanmakuHistoryBytesParams, DanmakuSegmentParams, DanmakuWebViewParams};
