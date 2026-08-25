@@ -486,7 +486,7 @@ impl BpiClient {
             .gaia_vtoken_value()
             .map(|token| format!("x-bili-gaia-vtoken={token}"));
 
-        match self
+        let builder = match self
             .cookie_header
             .lock()
             .expect("cookie header mutex poisoned")
@@ -502,7 +502,31 @@ impl BpiClient {
                 Some(gaia_cookie) => builder.header(COOKIE, gaia_cookie),
                 None => builder,
             },
+        };
+
+        // B 站风控（-352）检查独立的 `buvid` header（设备指纹明文），仅靠
+        // cookie 里的 buvid3 不够——APP 直播接口（`xlive/app-interface/v2/
+        // second/getList` 等）缺它直接 -352（PiliPlus 对所有请求全局带
+        // `buvid` header，见其 `Request()` 拦截器）。从 jar 读 buvid3 显式
+        // 注入；未补齐（buvid3 尚空）时跳过，web 接口不强依赖。
+        if let Some(buvid) = self.buvid3_from_jar() {
+            builder.header("buvid", buvid)
+        } else {
+            builder
         }
+    }
+
+    /// 从 cookie jar 读取游客 buvid3 明文（`buvid` header 用）。
+    ///
+    /// [`Self::ensure_buvid_cookies`] 已保证 jar 含 buvid3；读到（未补齐或
+    /// 种在别域）返回 None，调用方跳过 header。
+    fn buvid3_from_jar(&self) -> Option<String> {
+        let url = Url::parse(BILIBILI_URL).expect("static Bilibili URL is valid");
+        let cookies = self.jar.cookies(&url)?;
+        let pairs = parse_cookie_pairs(cookies.to_str().ok()?);
+        pairs.ok()?.into_iter().find_map(|(k, v)| {
+            (k.as_str() == "buvid3" && !v.is_empty()).then_some(v)
+        })
     }
 
     pub(crate) fn wbi_key_cache(&self) -> &WbiKeyCache {

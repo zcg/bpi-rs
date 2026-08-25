@@ -349,6 +349,16 @@ impl LiveSecondListParams {
         self
     }
 
+    /// 仅指定父分区（不限定子分区），拉取整个父分区下的直播。
+    ///
+    /// 与 [`Self::areas`] 的区别：`areas` 同时限定子分区，本方法只按父分区
+    /// 过滤（`area_id` 缺省，接口返回该父分区所有子分区的直播混排，每条带
+    /// `area_v2_name` 标注子分区）。
+    pub fn parent_area(mut self, parent_area_id: u64) -> Self {
+        self.parent_area_id = Some(parent_area_id);
+        self
+    }
+
     /// 指定排序方式。
     pub fn sort_type(mut self, sort_type: impl Into<String>) -> Self {
         self.sort_type = Some(sort_type.into());

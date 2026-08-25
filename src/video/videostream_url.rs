@@ -38,7 +38,9 @@ pub struct DashStream {
     #[serde(rename = "baseUrl")]
     pub base_url: String,
 
-    #[serde(rename = "backupUrl")]
+    // B 站无备用 CDN 源时**整个键省略**（实测 2026-08，部分视频全部流
+    // 无 backupUrl）→ 必填会整体解码失败（"有的视频拉流失败、有的正常"）。
+    #[serde(rename = "backupUrl", default)]
     pub backup_url: Vec<String>,
     pub bandwidth: u64,
     #[serde(rename = "mimeType")]
@@ -68,6 +70,8 @@ pub struct DurlInfo {
     pub ahead: String,
     pub vhead: String,
     pub url: String,
+    /// 无备用分段时键可能省略，同 DashStream（default 防解码失败）。
+    #[serde(default)]
     pub backup_url: Vec<String>,
 }
 

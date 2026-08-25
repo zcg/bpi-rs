@@ -20,6 +20,9 @@ pub struct DynamicItem {
     #[serde(rename = "type")]
     pub type_field: String,
     pub visible: bool,
+    /// 转发动态的被转发原动态（仅 DYNAMIC_TYPE_FORWARD 存在）
+    #[serde(default)]
+    pub orig: Option<Box<DynamicItem>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

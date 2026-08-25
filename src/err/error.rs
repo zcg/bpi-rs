@@ -15,6 +15,11 @@ pub struct ResponseDecodeError {
 
 impl ResponseDecodeError {
     pub(crate) fn new(source: serde_json::Error, body: Bytes) -> Self {
+        // 诊断辅助：把原始响应转存临时文件（覆盖写，只保留最近一次失败），
+        // 供宿主离线比对"模型期望 vs 实际响应"。错误字符串本身仍按设计脱敏
+        //（不携带响应内容），文件是显式的本地诊断产物。
+        let dump = std::env::temp_dir().join("bili-rs-last-decode-fail.json");
+        let _ = std::fs::write(&dump, &body);
         Self { source, body }
     }
 
@@ -44,6 +49,9 @@ impl fmt::Debug for ResponseDecodeError {
 
 impl fmt::Display for ResponseDecodeError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // 按脱敏契约只报分类/行列号；原始响应已由 `new` 转存
+        // %TEMP%\bili-rs-last-decode-fail.json 供离线比对（serde 底层原因
+        // 可能内嵌响应片段，不能进错误字符串）。
         write!(
             formatter,
             "failed to decode response ({:?}) at line {} column {}",
