@@ -605,6 +605,19 @@ impl UserUploadedVideosParams {
             ("tid", self.tid.to_string()),
             ("pn", self.page.to_string()),
             ("ps", self.page_size.to_string()),
+            // ===== 防风控参数（对齐 PiliPlus member.searchArchive）=====
+            // 空间投稿接口（x/space/wbi/arc/search）风控严格，缺这些
+            // "设备指纹"参数极易 412。
+            ("platform", "web".to_string()),
+            ("web_location", "1550101".to_string()),
+            ("order_avoided", "true".to_string()),
+            ("dm_img_list", "[]".to_string()),
+            ("dm_img_str", crate::sign::random_base64(16)),
+            ("dm_cover_img_str", crate::sign::random_base64(32)),
+            (
+                "dm_img_inter",
+                r#"{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"#.to_string(),
+            ),
         ];
 
         if let Some(keyword) = &self.keyword {

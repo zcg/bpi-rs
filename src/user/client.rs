@@ -308,10 +308,20 @@ impl<'a> UserClient<'a> {
         params: UserUploadedVideosParams,
     ) -> BpiResult<UserUploadedVideos> {
         let signed_params = self.client.sign_wbi_params(params.query_pairs()).await?;
+        // 空间接口风控严格：Referer/origin 指向被查看的空间页（PiliPlus 同款）。
+        // mid 从签名后的参数里取（query_pairs 首个即 mid）。
+        let referer = signed_params
+            .iter()
+            .find(|(k, _)| k == "mid")
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default();
+        let referer = format!("https://space.bilibili.com/{referer}/upload/video");
 
         self.client
             .get(UPLOADED_VIDEOS_ENDPOINT)
             .query(&signed_params)
+            .header("referer", &referer)
+            .header("origin", "https://space.bilibili.com")
             .send_bpi_payload("user.uploaded_videos")
             .await
     }
