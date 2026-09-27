@@ -9,7 +9,7 @@ use crate::ids::{Mid, RoomId};
 use crate::live::LiveClient;
 use crate::{BilibiliRequest, BpiError, BpiResult};
 
-const ROOM_INFO_ENDPOINT: &str =
+const ROOM_INFO_BY_ID_ENDPOINT: &str =
     "https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByRoom";
 const USER_INFO_ENDPOINT: &str =
     "https://api.live.bilibili.com/xlive/web-ucenter/user/get_user_info";
@@ -460,7 +460,7 @@ impl<'a> LiveClient<'a> {
             .await?;
 
         self.client
-            .get(ROOM_INFO_ENDPOINT)
+            .get(ROOM_INFO_BY_ID_ENDPOINT)
             .with_bilibili_headers()
             .query(&query)
             .send_bpi_payload("live.get_info_by_room")

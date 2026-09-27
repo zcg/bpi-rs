@@ -15,8 +15,10 @@
 ## API 快速查阅
 
 需要查找某个 API 的调用方式时，**优先查阅 `docs/agent-api-index.md`**（由
-`target/cmp/gen_api_doc.py` 从源码自动提取生成）：按模块列出全部公开方法的
+`tools/gen_api_doc.py` 从源码自动提取生成）：按模块列出全部公开方法的
 函数名、HTTP 方法、endpoint URL 与一句话用途，无需翻阅源码。
+重新生成用 `python tools/gen_api_doc.py`。索引里标注 ⚠️来源存疑 的条目表示该
+URL 来自跨文件常量兜底匹配，可能不准，以源码为准。
 契约驱动的接口细节（风险分类、契约路径、Rust 模型）见 `docs/api-index.md`。
 
 ## 常用命令

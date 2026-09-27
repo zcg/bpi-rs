@@ -1,34 +1,37 @@
 # bpi-rs Agent API 索引
 
-> 本文件由脚本从源码自动提取生成（`target/cmp/gen_api_doc.py`），供 Agent 快速查阅：
+> 本文件由脚本从源码自动提取生成（`tools/gen_api_doc.py`），供 Agent 快速查阅：
 > **模块 → 函数名 → HTTP 方法与 endpoint URL → 用途**。
 > 函数签名与参数细节以源码为准；Endpoint 与文档细节可查 `docs/api-index.md`。
+> 标注 ⚠️来源存疑 的条目表示该常量在本文件内找不到、跨文件兜底匹配，URL 可能不准，
+> 请以源码为准核对后再使用。
 
 ## video
 
 | 函数 | 方法 | Endpoint | 用途 |
 | --- | --- | --- | --- |
 | `coin_status` | GET | `https://api.bilibili.com/x/web-interface/archive/coins` | 检查当前账号已给视频投出多少硬币。 |
-| `like` | POST | `https://api.bilibili.com/x/web-interface/archive/like` | 点赞或取消点赞视频，并返回可选的标准 payload 结果。 |
-| `coin` | POST | `https://api.bilibili.com/x/web-interface/coin/add` | 给视频投币，并返回标准 payload 结果。 |
+| `like` | POST | `https://app.bilibili.com/x/v2/view/like` | 点赞或取消点赞视频，并返回可选的标准 payload 结果。 |
+| `coin` | POST | `https://app.bilibili.com/x/v2/view/coin/add` | 给视频投币，并返回标准 payload 结果。 |
 | `favorite` | POST | `https://api.bilibili.com/x/v3/fav/resource/deal` | 将视频添加到收藏夹，或从收藏夹中移除。 |
 | `view` | GET | `https://api.bilibili.com/x/web-interface/view` | 按 AV ID 或 BV ID 获取 Web 视频详情。 |
 | `detail` | GET | `https://api.bilibili.com/x/web-interface/view/detail` | 获取 Web 视频详情，包括标签和相关视频。 |
 | `page_list` | GET | `https://api.bilibili.com/x/player/pagelist` | 获取视频的分 P/内容 ID。 |
 | `desc` | GET | `https://api.bilibili.com/x/web-interface/archive/desc` | 获取纯文本视频简介。 |
-| `play_url` | GET | `https://api.bilibili.com/x/player/wbi/playurl` | 按 AV ID 或 BV ID 以及分 P/内容 ID 获取已签名的 Web 播放 URL。 |
-| `seasons_archives_list` | GET | `https://api.bilibili.com/x/polymer/web-space/seasons_archives_list` | 获取指定视频合集中的视频。 |
-| `home_seasons_series` | GET | `https://api.bilibili.com/x/polymer/web-space/home/seasons_series` | 获取用户主页的合集和系列列表。 |
-| `seasons_series_list` | GET | `https://api.bilibili.com/x/polymer/web-space/seasons_series_list` | 分页获取用户的合集和系列列表。 |
-| `series_info` | GET | `https://api.bilibili.com/x/series/series` | 获取指定视频系列的元数据。 |
-| `series_archives` | GET | `https://api.bilibili.com/x/series/archives` | 获取指定视频系列中的视频。 |
-| `online_total` | GET | `https://api.bilibili.com/x/player/online/total` | 获取视频分 P 的在线人数计数。 |
-| `player_info_v2` | GET | `https://api.bilibili.com/x/player/wbi/v2` | 获取视频分 P 的 Web 播放器元数据。 |
-| `related_videos` | GET | `https://api.bilibili.com/x/web-interface/archive/related` | 获取与某个视频相关的视频。 |
-| `homepage_recommendations` | GET | `https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd` | 获取首页视频推荐。 |
-| `ai_summary` | GET | `https://api.bilibili.com/x/web-interface/view/conclusion/get` | 获取视频的 AI 总结。 |
-| `tags` | GET | `https://api.bilibili.com/x/web-interface/view/detail/tag` | 获取视频关联的标签。 |
-| `interactive_video_info` | GET | `https://api.bilibili.com/x/stein/edgeinfo_v2` | 获取互动视频节点的元数据。 |
+| `play_url` | GET | `https://api.bilibili.com/x/player/wbi/playurl ⚠️来源存疑` | 按 AV ID 或 BV ID 以及分 P/内容 ID 获取已签名的 Web 播放 URL。 |
+| `seasons_archives_list` | GET | `https://api.bilibili.com/x/polymer/web-space/seasons_archives_list ⚠️来源存疑` | 获取指定视频合集中的视频。 |
+| `home_seasons_series` | GET | `https://api.bilibili.com/x/polymer/web-space/home/seasons_series ⚠️来源存疑` | 获取用户主页的合集和系列列表。 |
+| `seasons_series_list` | GET | `https://api.bilibili.com/x/polymer/web-space/seasons_series_list ⚠️来源存疑` | 分页获取用户的合集和系列列表。 |
+| `series_info` | GET | `https://api.bilibili.com/x/series/series ⚠️来源存疑` | 获取指定视频系列的元数据。 |
+| `series_archives` | GET | `https://api.bilibili.com/x/series/archives ⚠️来源存疑` | 获取指定视频系列中的视频。 |
+| `online_total` | GET | `https://api.bilibili.com/x/player/online/total ⚠️来源存疑` | 获取视频分 P 的在线人数计数。 |
+| `player_info_v2` | GET | `https://api.bilibili.com/x/player/wbi/v2 ⚠️来源存疑` | 获取视频分 P 的 Web 播放器元数据。 |
+| `subtitle` | GET | `-` | 下载并解析字幕正文（subtitle_url 指向的 JSON）。 |
+| `related_videos` | GET | `https://api.bilibili.com/x/web-interface/archive/related ⚠️来源存疑` | 获取与某个视频相关的视频。 |
+| `homepage_recommendations` | GET | `https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd ⚠️来源存疑` | 获取首页视频推荐。 |
+| `ai_summary` | GET | `https://api.bilibili.com/x/web-interface/view/conclusion/get ⚠️来源存疑` | 获取视频的 AI 总结。 |
+| `tags` | GET | `-` | 获取视频关联的标签。 |
+| `interactive_video_info` | GET | `https://api.bilibili.com/x/stein/edgeinfo_v2 ⚠️来源存疑` | 获取互动视频节点的元数据。 |
 | `has_like` | GET | `https://api.bilibili.com/x/web-interface/archive/has/like` | 查询当前账号近期是否给视频点过赞。 |
 | `favoured` | GET | `https://api.bilibili.com/x/v2/fav/video/favoured` | 查询当前账号是否已收藏该视频。 |
 | `triple` | POST | `https://api.bilibili.com/x/web-interface/archive/like/triple` | 对视频执行一键三连。 |
@@ -58,15 +61,15 @@
 
 | 函数 | 方法 | Endpoint | 用途 |
 | --- | --- | --- | --- |
-| `popular_list` | GET | `https://api.bilibili.com/x/web-interface/popular` | 获取当前热门视频列表。 |
-| `popular_series_list` | GET | `https://api.bilibili.com/x/web-interface/popular/series/list` | 获取全部每周热门系列条目。 |
-| `popular_series_one` | GET | `https://api.bilibili.com/x/web-interface/popular/series/one` | 获取单个每周热门系列详情。 |
-| `popular_precious` | GET | `https://api.bilibili.com/x/web-interface/popular/precious` | 获取精选必看热门视频。 |
-| `ranking_list` | GET | `https://api.bilibili.com/x/web-interface/ranking/v2` | 获取视频排行列表。 |
-| `region_dynamic` | GET | `https://api.bilibili.com/x/web-interface/dynamic/region` | 获取分区最新视频列表。 |
-| `region_tag_dynamic` | GET | `https://api.bilibili.com/x/web-interface/dynamic/tag` | 获取分区 tag 下的近期互动视频。 |
-| `region_newlist` | GET | `https://api.bilibili.com/x/web-interface/newlist` | 获取分区近期投稿。 |
-| `region_newlist_rank` | GET | `https://api.bilibili.com/x/web-interface/newlist_rank` | 获取分区近期投稿排行。 |
+| `popular_list` | GET | `https://api.bilibili.com/x/web-interface/popular ⚠️来源存疑` | 获取当前热门视频列表。 |
+| `popular_series_list` | GET | `https://api.bilibili.com/x/web-interface/popular/series/list ⚠️来源存疑` | 获取全部每周热门系列条目。 |
+| `popular_series_one` | GET | `https://api.bilibili.com/x/web-interface/popular/series/one ⚠️来源存疑` | 获取单个每周热门系列详情。 |
+| `popular_precious` | GET | `https://api.bilibili.com/x/web-interface/popular/precious ⚠️来源存疑` | 获取精选必看热门视频。 |
+| `ranking_list` | GET | `https://api.bilibili.com/x/web-interface/ranking/v2 ⚠️来源存疑` | 获取视频排行列表。 |
+| `region_dynamic` | GET | `https://api.bilibili.com/x/web-interface/dynamic/region ⚠️来源存疑` | 获取分区最新视频列表。 |
+| `region_tag_dynamic` | GET | `https://api.bilibili.com/x/web-interface/dynamic/tag ⚠️来源存疑` | 获取分区 tag 下的近期互动视频。 |
+| `region_newlist` | GET | `https://api.bilibili.com/x/web-interface/newlist ⚠️来源存疑` | 获取分区近期投稿。 |
+| `region_newlist_rank` | GET | `https://api.bilibili.com/x/web-interface/newlist_rank ⚠️来源存疑` | 获取分区近期投稿排行。 |
 
 ## user
 
@@ -91,6 +94,7 @@
 | `uploaded_videos` | GET | `https://api.bilibili.com/x/space/wbi/arc/search` | 获取用户公开空间中上传的视频。 |
 | `join_contract` | POST | `https://api.bilibili.com/x/v1/contract/add_contract` | 加入 UP 主的老粉计划。 |
 | `send_contract_message` | POST | `https://api.bilibili.com/x/v1/contract/add_message` | 向 UP 主发送老粉计划留言。 |
+| `update_profile_app` | POST | `-` | 修改个人资料（昵称 / 签名 / 性别 / 生日），自动生成 APP 签名。 |
 | `space_privacy_setting` | GET | `https://api.bilibili.com/x/space/setting/app` | 查询当前账号的空间隐私设置。 |
 | `modify_space_privacy` | POST | `https://api.bilibili.com/x/space/privacy/batch/modify` | 批量修改空间隐私设置。 |
 | `recent_coin_videos` | GET | `https://api.bilibili.com/x/space/coin/video` | 查询用户最近投币的视频。 |
@@ -99,6 +103,7 @@
 | `relation_detail` | GET | `https://api.bilibili.com/x/relation` | 查询与目标用户的关注关系。 |
 | `report_member` | POST | `https://space.bilibili.com/ajax/report/add` | 举报用户。 |
 | `up_realname` | GET | `https://api.bilibili.com/x/member/app/up/realname` | 查询 UP 主的实名认证信息（需 APP access_key 与 APP 签名）。 |
+| `up_realname_signed` | - | `-` | 查询 UP 主的实名认证信息，自动生成 APP 签名。 |
 | `update_profile` | POST | `https://api.bilibili.com/x/member/web/update` | 修改当前账号的个人信息。 |
 | `update_face` | POST | `https://api.bilibili.com/x/member/web/face/update` | 修改当前账号的头像。 |
 | `set_space_notice` | POST | `https://api.bilibili.com/x/space/notice/set` | 设置用户空间公告并返回标准 payload 结果。 |
@@ -139,7 +144,7 @@
 | --- | --- | --- | --- |
 | `nav` | GET | `https://api.bilibili.com/x/web-interface/nav` | 获取当前会话的导航/登录状态。 |
 | `stat` | GET | `https://api.bilibili.com/x/web-interface/nav/stat` | 获取当前已认证用户的关注数、粉丝数和动态数。 |
-| `coin` | GET | `https://api.bilibili.com/x/web-interface/coin/add` | 获取当前已认证账号的硬币余额。 |
+| `coin` | GET | `https://account.bilibili.com/site/getCoin` | 获取当前已认证账号的硬币余额。 |
 | `today_coin_exp` | GET | `https://api.bilibili.com/x/web-interface/coin/today/exp` | 获取今天通过投币操作获得的经验值。 |
 | `daily_reward` | GET | `https://api.bilibili.com/x/member/web/exp/reward` | 获取当前已认证账号的每日奖励完成状态。 |
 | `account_info` | GET | `https://api.bilibili.com/x/member/web/account` | 获取当前已认证账号的个人资料。 |
@@ -183,10 +188,10 @@
 
 | 函数 | 方法 | Endpoint | 用途 |
 | --- | --- | --- | --- |
-| `area_list` | GET | `https://api.live.bilibili.com/xlive/app-interface/v2/index/getAreaList` | 获取全部直播分区分类。 |
-| `room_info` | GET | `https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByRoom` | 按真实房间 ID 获取公开房间信息。 |
+| `area_list` | GET | `https://api.live.bilibili.com/room/v1/Area/getList` | 获取全部直播分区分类。 |
+| `room_info` | GET | `https://api.live.bilibili.com/room/v1/Room/get_info` | 按真实房间 ID 获取公开房间信息。 |
 | `stream` | GET | `https://api.live.bilibili.com/room/v1/Room/playUrl` | 按真实房间 ID 获取直播流 URL。 |
-| `recommend` | GET | `https://api.live.bilibili.com/xlive/web-interface/v1/webMain/getMoreRecList` | 获取 Web 首页直播推荐列表。 |
+| `recommend` | GET | `https://api.live.bilibili.com/xlive/web-interface/v1/webMain/getMoreRecList` | 获取 Web 首页直播推荐列表（滚动分页，每页约 12 条，page 从 0 起）。 |
 | `version` | GET | `https://api.live.bilibili.com/xlive/app-blink/v1/liveVersionInfo/getHomePageLiveVersion` | 获取当前 PC 直播客户端版本元数据。 |
 | `gift_types` | GET | `https://api.live.bilibili.com/gift/v1/master/getGiftTypes` | 获取已登录账号的直播礼物类型列表。 |
 | `room_gift_list` | GET | `https://api.live.bilibili.com/xlive/web-room/v1/giftPanel/roomGiftList` | 获取直播间礼物面板。 |
@@ -204,6 +209,18 @@
 | `shield_keywords` | POST | `https://api.live.bilibili.com/xlive/app-ucenter/v1/banned/GetShieldKeywordList` | 获取直播间屏蔽关键词。 |
 | `web_heart_beat` | GET | `https://live-trace.bilibili.com/xlive/rdata-interface/v1/heartbeat/webHeartBeat` | 发送用于直播遥测的 Web 心跳。 |
 | `live_send_danmu` | POST | `https://api.live.bilibili.com/msg/send` | 发送直播间弹幕 |
+| `room_id_by_uid` | GET | `https://api.live.bilibili.com/room/v2/Room/room_id_by_uid` | 按主播 mid 反查真实房间号。 |
+| `area_room_list` | GET | `https://api.live.bilibili.com/room/v3/area/getRoomList` | 分区房间列表（支持父分区/子分区/分类过滤与翻页）。 |
+| `web_area_list` | GET | `https://api.live.bilibili.com/xlive/web-interface/v1/index/getWebAreaList` | 新版直播分区树（Web 端口径，含 115 个子分区）。 |
+| `area_live_room_count` | GET | `https://api.live.bilibili.com/room/v1/Area/getLiveRoomCountByAreaID` | 某分区当前开播房间数。 |
+| `hover_info` | GET | `https://api.live.bilibili.com/room/v2/Index/getHoverInfo` | 分区悬浮推荐（导航栏 hover 出的分区列表与 Banner）。 |
+| `off_live_list` | GET | `https://api.live.bilibili.com/xlive/web-room/v1/index/getOffLiveList` | 下播推荐列表。 |
+| `hot_rank_list` | GET | `https://api.live.bilibili.com/xlive/web-interface/v1/index/getHotRankList` | 直播热门榜（实测匿名返回 100 条）。 |
+| `navigate` | GET | `https://api.live.bilibili.com/room/v2/Index/getNavigate` | 直播首页导航分区列表。 |
+| `home_page_config` | GET | `https://api.live.bilibili.com/xlive/web-ucenter/v1/room/GetHomePageConfig` | 直播间首页配置（弹幕标签、弹幕屏开关等）。 |
+| `revenue_md5` | GET | `https://api.live.bilibili.com/xlive/general-interface/v1/content/getRevenueMd5` | 财富等级资源配置 md5。 |
+| `rtc_timestamp` | GET | `https://api.live.bilibili.com/xlive/open-interface/v1/rtc/getTimestamp` | 服务器时间戳（秒 + 毫秒），用于校准本地时钟。 |
+| `query_resource` | GET | `https://api.live.bilibili.com/xlive/open-interface/v1/query_resource` | 勋章/大航海等 UI 资源版本表。 |
 | `get_info_by_room` | GET | `https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByRoom` | 获取直播间信息（标题、简介等）。 |
 | `user_info` | GET | `https://api.live.bilibili.com/xlive/web-ucenter/user/get_user_info` | 获取当前账号的直播用户等级等信息。 |
 | `gift_bag_list` | GET | `https://api.live.bilibili.com/xlive/web-room/v1/gift/bag_list` | 获取当前账号的礼物包裹。 |
@@ -224,6 +241,7 @@
 | `search_live` | GET | `https://api.live.bilibili.com/xlive/app-interface/v2/search_live` | 搜索直播间或主播。 |
 | `second_list` | GET | `https://api.live.bilibili.com/xlive/app-interface/v2/second/getList` | 获取分区直播列表。 |
 | `fav_tag` | GET | `https://api.live.bilibili.com/xlive/app-interface/v2/second/get_fav_tag` | 获取常用（收藏）分区标签。 |
+| `room_area_list` | GET | `https://api.live.bilibili.com/room/v1/Area/getList` | 获取直播间分区列表。 |
 | `set_fav_tag` | POST | `https://api.live.bilibili.com/xlive/app-interface/v2/second/set_fav_tag` | 设置常用（收藏）分区标签。 |
 | `live_create_room` | POST | `https://api.live.bilibili.com/xlive/app-blink/v1/preLive/CreateRoom` | 开通直播间 |
 | `live_update_room_info` | POST | `https://api.live.bilibili.com/room/v1/Room/update` | 更新直播间信息 |
@@ -232,6 +250,10 @@
 | `live_stop` | POST | `https://api.live.bilibili.com/room/v1/Room/stopLive` | 关闭直播 |
 | `live_update_pre_live_info` | POST | `https://api.live.bilibili.com/xlive/app-blink/v1/preLive/UpdatePreLiveInfo` | 预更新直播间信息 |
 | `live_update_room_news` | POST | `https://api.live.bilibili.com/xlive/app-blink/v1/index/updateRoomNews` | 更新直播间公告 |
+| `connect` | - | `-` | 建立直播间弹幕连接（ensure_buvid → danmu_info → WS → AUTH，等待认证通过）。 |
+| `recv` | - | `-` | 读取下一条弹幕消息。 |
+| `close` | GET | `-` | 关闭连接（停止心跳）。 |
+| `message_stream` | GET | `-` | 建立直播间实时弹幕连接（message_stream）。 |
 | `h5_room_info` | GET | `https://api.live.bilibili.com/xlive/web-room/v1/index/getH5InfoByRoom` | 获取直播间 H5 详情（房间与主播信息）。 |
 | `user_in_room_info` | GET | `https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByUser` | 获取当前账号在直播间内的信息（勋章、屏蔽设置等）。 |
 | `room_entry_action` | POST | `https://api.live.bilibili.com/xlive/web-room/v1/index/roomEntryAction` | 上报进入直播间事件。 |
@@ -267,15 +289,15 @@
 
 | 函数 | 方法 | Endpoint | 用途 |
 | --- | --- | --- | --- |
-| `like` | POST | `https://api.bilibili.com/x/web-interface/archive/like` | 点赞或取消点赞动态条目，并返回标准 payload 结果。 |
+| `like` | POST | `https://api.bilibili.com/x/dynamic/feed/dyn/thumb` | 点赞或取消点赞动态条目，并返回标准 payload 结果。 |
 | `delete_draft` | POST | `https://api.vc.bilibili.com/dynamic_draft/v1/dynamic_draft/rm_draft` | 删除定时动态草稿，并返回标准 payload 结果。 |
-| `set_top` | POST | `https://api.vc.bilibili.com/session_svr/v1/session_svr/set_top` | 将动态条目设为置顶，并返回标准 payload 结果。 |
+| `set_top` | POST | `https://api.bilibili.com/x/dynamic/feed/space/set_top` | 将动态条目设为置顶，并返回标准 payload 结果。 |
 | `remove_top` | POST | `https://api.bilibili.com/x/dynamic/feed/space/rm_top` | 移除动态条目的置顶状态，并返回标准 payload 结果。 |
 | `all` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all` | 获取已关注动态流。 |
 | `check_new` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all/update` | 检查动态流是否有新内容。 |
 | `nav_feed` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/nav` | 获取导航动态流展示的动态条目。 |
 | `feed_banner` | GET | `https://api.bilibili.com/x/dynamic/feed/dyn/banner` | 获取动态流 banner。 |
-| `detail` | GET | `https://api.bilibili.com/x/web-interface/view/detail` | 获取动态条目详情。 |
+| `detail` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/detail` | 获取动态条目详情。 |
 | `reactions` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/detail/reaction` | 获取动态条目的互动用户。 |
 | `lottery_notice` | GET | `https://api.vc.bilibili.com/lottery_svr/v1/lottery_svr/lottery_notice` | 获取动态条目的抽奖通知详情。 |
 | `forwards` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/detail/forward` | 获取动态条目的转发列表。 |
@@ -287,7 +309,7 @@
 | `upload_pic` | POST | `https://api.bilibili.com/x/dynamic/feed/draw/upload_bfs` | 上传动态图片并返回标准 payload 结果。 |
 | `create_text` | POST | `https://api.vc.bilibili.com/dynamic_svr/v1/dynamic_svr/create` | 发布纯文本动态并返回标准 payload 结果。 |
 | `create_complex` | POST | `https://api.bilibili.com/x/dynamic/feed/create/dyn` | 发布复杂动态并返回标准 payload 结果。 |
-| `space_feed` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/opus/feed/space` | 获取指定用户的空间动态流。 |
+| `space_feed` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space` | 获取指定用户的空间动态流。 |
 | `mention_search` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/mention/search` | 按关键词搜索可 @ 的用户。 |
 | `up_list` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/uplist` | 获取关注的 UP 面板（分页）。 |
 | `space_search` | GET | `https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space/search` | 搜索指定用户的动态。 |
@@ -323,7 +345,7 @@
 | 函数 | 方法 | Endpoint | 用途 |
 | --- | --- | --- | --- |
 | `add` | POST | `https://api.bilibili.com/x/v2/reply/add` | 发布评论并返回标准 payload 结果。 |
-| `like` | POST | `https://api.bilibili.com/x/web-interface/archive/like` | 点赞或取消点赞评论，并返回标准 payload 结果。 |
+| `like` | POST | `https://api.bilibili.com/x/v2/reply/action` | 点赞或取消点赞评论，并返回标准 payload 结果。 |
 | `dislike` | POST | `https://api.bilibili.com/x/v2/reply/hate` | 点踩或取消点踩评论，并返回标准 payload 结果。 |
 | `delete` | POST | `https://api.bilibili.com/x/v2/reply/del` | 删除评论并返回标准 payload 结果。 |
 | `top` | POST | `https://api.bilibili.com/x/v2/reply/top` | 置顶或取消置顶评论，并返回标准 payload 结果。 |
@@ -348,6 +370,7 @@
 | `snapshot` | GET | `https://api.bilibili.com/x/v2/dm/ajax` | 获取稿件的近期弹幕快照行。 |
 | `thumbup_stats` | GET | `https://api.bilibili.com/x/v2/dm/thumbup/stats` | 查询指定弹幕 ID 的点赞统计。 |
 | `adv_state` | GET | `https://api.bilibili.com/x/dm/adv/state` | 检查高级弹幕购买/发送状态。 |
+| `dm_view` | GET | `https://api.bilibili.com/x/v2/dm/view` | 获取弹幕元数据（Web JSON 版 DmView）。 |
 | `web_seg_proto` | GET | `https://api.bilibili.com/x/v2/dm/web/seg.so` | 获取实时 Web protobuf 弹幕分段字节。 |
 | `web_seg_wbi_proto` | GET | `https://api.bilibili.com/x/v2/dm/wbi/web/seg.so` | 获取 WBI 签名的实时 Web protobuf 弹幕分段字节。 |
 | `web_view_proto` | GET | `https://api.bilibili.com/x/v2/dm/web/view` | 获取 protobuf 弹幕 web-view 元数据字节。 |
@@ -355,7 +378,7 @@
 | `web_history_seg_proto` | GET | `https://api.bilibili.com/x/v2/dm/web/history/seg.so` | 获取指定日期的历史 protobuf 弹幕分段字节。 |
 | `history_xml_bytes` | GET | `https://api.bilibili.com/x/v2/dm/history` | 获取指定日期的原始压缩历史 XML 弹幕字节。 |
 | `xml_list_so` | GET | `https://api.bilibili.com/x/v1/dm/list.so` | 从 /x/v1/dm/list.so 获取并解析实时 XML 弹幕。 |
-| `xml_list` | GET | `https://comment.bilibili.com/{cid}.xml` | 从 comment host 获取并解析实时 XML 弹幕。 |
+| `xml_list` | - | `-` | 从 comment host 获取并解析实时 XML 弹幕。 |
 | `filter_list` | GET | `https://api.bilibili.com/x/dm/filter/user` | 查询当前账号的云端弹幕屏蔽规则。 |
 | `filter_add` | POST | `https://api.bilibili.com/x/dm/filter/user/add` | 添加一条云端弹幕屏蔽规则。 |
 | `filter_delete` | POST | `https://api.bilibili.com/x/dm/filter/user/del` | 删除云端弹幕屏蔽规则。 |
@@ -380,6 +403,7 @@
 | `default` | GET | `https://api.bilibili.com/x/web-interface/wbi/search/default` | 获取默认 Web 搜索内容。 |
 | `suggest` | GET | `https://s.search.bilibili.com/main/suggest` | 获取搜索词建议。 |
 | `hotwords` | GET | `https://s.search.bilibili.com/main/hotword` | 获取 Web 热词列表。 |
+| `suggest_api` | GET | `https://api.bilibili.com/x/web-interface/suggest` | 搜索建议（api.bilibili.com 口径，带总数与游标）。 |
 
 ## fav
 
@@ -435,13 +459,13 @@
 
 | 函数 | 方法 | Endpoint | 用途 |
 | --- | --- | --- | --- |
-| `info` | GET | `https://pay.bilibili.com/paywallet/wallet/getUserWallet` | 按 media ID 获取 bangumi 媒体信息。 |
-| `detail` | GET | `https://api.bilibili.com/x/web-interface/view/detail` | 按 season 或 episode ID 获取 bangumi 详情。 |
-| `detail_by_season_id` | GET | `https://api.bilibili.com/x/web-interface/view/detail` | 按 season ID 获取 bangumi 详情。 |
-| `detail_by_ep_id` | GET | `https://api.bilibili.com/x/web-interface/view/detail` | 按 episode ID 获取 bangumi 详情。 |
+| `info` | GET | `https://api.bilibili.com/pgc/review/user` | 按 media ID 获取 bangumi 媒体信息。 |
+| `detail` | GET | `https://api.bilibili.com/pgc/view/web/season` | 按 season 或 episode ID 获取 bangumi 详情。 |
+| `detail_by_season_id` | GET | `https://api.bilibili.com/pgc/view/web/season` | 按 season ID 获取 bangumi 详情。 |
+| `detail_by_ep_id` | GET | `https://api.bilibili.com/pgc/view/web/season` | 按 episode ID 获取 bangumi 详情。 |
 | `sections` | GET | `https://api.bilibili.com/pgc/web/season/section` | 按 season ID 获取 bangumi season 分区。 |
 | `timeline` | GET | `https://api.bilibili.com/pgc/web/timeline` | 获取 bangumi 或影视时间线。 |
-| `video_stream` | GET | `https://api.bilibili.com/pugv/player/web/playurl` | 获取 bangumi 视频流数据。 |
+| `video_stream` | GET | `https://api.bilibili.com/pgc/player/web/playurl` | 获取 bangumi 视频流数据。 |
 | `follow` | POST | `https://api.bilibili.com/pgc/web/follow/add` | 追番 bangumi season 并返回标准 payload 结果。 |
 | `unfollow` | POST | `https://api.bilibili.com/pgc/web/follow/del` | 取消追番 bangumi season 并返回标准 payload 结果。 |
 | `index` | GET | `https://api.bilibili.com/pgc/season/index/result` | 按默认筛选条件浏览番剧索引。 |
@@ -457,14 +481,15 @@
 | `delete_short_review` | POST | `https://api.bilibili.com/pgc/review/short/del` | 删除已发布的剧集短评。 |
 | `like_review` | POST | `https://api.bilibili.com/pgc/review/action/like` | 点赞剧集点评。 |
 | `dislike_review` | POST | `https://api.bilibili.com/pgc/review/action/dislike` | 点踩剧集点评。 |
+| `timeline_global` | GET | `https://bangumi.bilibili.com/web_api/timeline_global` | 全站周番更新时间表（按天分组）。 |
 
 ## cheese
 
 | 函数 | 方法 | Endpoint | 用途 |
 | --- | --- | --- | --- |
-| `info` | GET | `https://pay.bilibili.com/paywallet/wallet/getUserWallet` | 按 season 或 episode ID 获取课堂课程信息。 |
-| `info_by_season_id` | GET | `https://pay.bilibili.com/paywallet/wallet/getUserWallet` | 按 season ID 获取课堂课程信息。 |
-| `info_by_ep_id` | GET | `https://pay.bilibili.com/paywallet/wallet/getUserWallet` | 按 episode ID 获取课堂课程信息。 |
+| `info` | GET | `https://api.bilibili.com/pugv/view/web/season` | 按 season 或 episode ID 获取课堂课程信息。 |
+| `info_by_season_id` | GET | `https://api.bilibili.com/pugv/view/web/season` | 按 season ID 获取课堂课程信息。 |
+| `info_by_ep_id` | GET | `https://api.bilibili.com/pugv/view/web/season` | 按 episode ID 获取课堂课程信息。 |
 | `ep_list` | GET | `https://api.bilibili.com/pugv/view/web/ep/list` | 获取课堂课程 episode 列表。 |
 | `video_stream` | GET | `https://api.bilibili.com/pugv/player/web/playurl` | 获取课堂课程视频流数据。 |
 | `fav_list` | GET | `https://api.bilibili.com/pugv/app/web/favorite/page` | 获取用户收藏的课程列表。 |
@@ -476,13 +501,13 @@
 
 | 函数 | 方法 | Endpoint | 用途 |
 | --- | --- | --- | --- |
-| `like` | POST | `https://api.bilibili.com/x/web-interface/archive/like` | 点赞或取消点赞专栏，并返回标准 payload 结果。 |
+| `like` | POST | `https://api.bilibili.com/x/article/like` | 点赞或取消点赞专栏，并返回标准 payload 结果。 |
 | `coin` | POST | `https://api.bilibili.com/x/web-interface/coin/add` | 给专栏投币并返回标准 payload 结果。 |
-| `favorite` | POST | `https://api.bilibili.com/pugv/app/web/favorite/add` | 收藏专栏并返回标准 payload 结果。 |
-| `unfavorite` | POST | `https://api.bilibili.com/pugv/app/web/favorite/del` | 从收藏中移除专栏，并返回标准 payload 结果。 |
-| `info` | GET | `https://pay.bilibili.com/paywallet/wallet/getUserWallet` | 获取专栏概要信息。 |
-| `view` | GET | `https://api.bilibili.com/x/web-interface/view` | 获取专栏内容。 |
-| `cards` | GET | `https://api.vc.bilibili.com/account/v1/user/cards` | 获取专栏内容引用的专栏、视频或直播卡片。 |
+| `favorite` | POST | `https://api.bilibili.com/x/article/favorites/add` | 收藏专栏并返回标准 payload 结果。 |
+| `unfavorite` | POST | `https://api.bilibili.com/x/article/favorites/del` | 从收藏中移除专栏，并返回标准 payload 结果。 |
+| `info` | GET | `https://api.bilibili.com/x/article/viewinfo` | 获取专栏概要信息。 |
+| `view` | GET | `https://api.bilibili.com/x/article/view` | 获取专栏内容。 |
+| `cards` | GET | `https://api.bilibili.com/x/article/cards` | 获取专栏内容引用的专栏、视频或直播卡片。 |
 | `articles` | GET | `https://api.bilibili.com/x/article/list/web/articles` | 获取专栏列表信息。 |
 | `space_articles` | GET | `https://api.bilibili.com/x/space/wbi/article` | 获取用户的专栏文章列表（WBI 签名）。 |
 | `up_lists` | GET | `https://api.bilibili.com/x/article/up/lists` | 获取用户的专栏文集列表。 |
@@ -493,9 +518,9 @@
 | --- | --- | --- | --- |
 | `favorite` | POST | `https://api.bilibili.com/medialist/gateway/coll/resource/deal` | 将音频歌曲添加到收藏夹，或从收藏夹中移除。 |
 | `collect` | POST | `https://www.bilibili.com/audio/music-service-c/web/collections/songs-coll` | 将音频歌曲添加到合集。 |
-| `coin` | POST | `https://api.bilibili.com/x/web-interface/coin/add` | 给音频歌曲投币并返回标准 payload 结果。 |
-| `info` | GET | `https://pay.bilibili.com/paywallet/wallet/getUserWallet` | 获取音频条目的基本信息。 |
-| `tags` | GET | `https://api.bilibili.com/x/web-interface/view/detail/tag` | 获取音频条目的标签。 |
+| `coin` | POST | `https://www.bilibili.com/audio/music-service-c/web/coin/add` | 给音频歌曲投币并返回标准 payload 结果。 |
+| `info` | GET | `https://www.bilibili.com/audio/music-service-c/web/song/info` | 获取音频条目的基本信息。 |
+| `tags` | GET | `https://www.bilibili.com/audio/music-service-c/web/tag/song` | 获取音频条目的标签。 |
 | `members` | GET | `https://www.bilibili.com/audio/music-service-c/web/member/song` | 获取音频条目的创作成员。 |
 | `lyric` | GET | `https://www.bilibili.com/audio/music-service-c/web/song/lyric` | 获取音频条目的歌词正文。 |
 | `status_number` | GET | `https://www.bilibili.com/audio/music-service-c/web/stat/song` | 获取音频条目的状态计数。 |
@@ -554,13 +579,14 @@
 | `emote_package_add` | POST | `https://api.bilibili.com/x/emote/package/add` | 添加表情包，只能添加有会员权限或已购买的表情包。 |
 | `emote_package_remove` | POST | `https://api.bilibili.com/x/emote/package/remove` | 移除表情包。 |
 | `activate_buvid` | POST | `https://api.bilibili.com/x/internal/gaia-gateway/ExClimbWuzhi` | 激活 buvid3 风控指纹。 |
-| `gaia_vgate_register` | POST | `https://api.bilibili.com/x/gaia-vgate/v1/register` | 注册风控验证会话，返回极验 challenge/gt/token 等注册信息。 |
+| `gaia_vgate_register` | POST | `https://api.bilibili.com/x/gaia-vgate/v1/register` | 注册风控验证会话，返回极验 gt / challenge / token。 |
 | `gaia_vgate_validate` | POST | `https://api.bilibili.com/x/gaia-vgate/v1/validate` | 提交极验结果完成风控校验，通过后原请求可重放。 |
 | `dynamic_entrance` | GET | `https://api.bilibili.com/x/web-interface/dynamic/entrance` | 获取首页动态入口的未读提示。 |
 | `bgm_detail` | GET | `https://api.bilibili.com/x/copyright-music-publicity/bgm/detail` | 获取视频 BGM 详情（WBI 签名）。 |
 | `bgm_recommend` | GET | `https://api.bilibili.com/x/copyright-music-publicity/bgm/recommend_list` | 获取 BGM 相关推荐。 |
 | `bgm_wish_update` | POST | `https://api.bilibili.com/x/copyright-music-publicity/bgm/wish/update` | 收藏或取消收藏 BGM（想听）。 |
 | `match_info` | GET | `https://api.bilibili.com/x/esports/match/info` | 获取电竞赛事信息。 |
+| `server_time` | GET | `https://api.bilibili.com/x/click-interface/click/now` | 取 B 站服务器当前时间（秒级时间戳）。 |
 | `space_shop` | POST | `https://mall.bilibili.com/community-hub/small_shop/feed/tab/item` | 获取用户空间中的会员购小店商品列表。 |
 | `zone` | GET | `https://api.bilibili.com/x/web-interface/zone` | 查询当前 IP 的地理位置（主站接口）。 |
 | `live_ip_info` | GET | `https://api.live.bilibili.com/xlive/web-room/v1/index/getIpInfo` | 查询当前 IP 的地理位置（直播接口）。 |
@@ -629,17 +655,17 @@
 | `manga_clock_in` | POST | `https://manga.bilibili.com/twirp/activity.v1.Activity/ClockIn` | 漫画签到 |
 | `manga_clock_in_makeup` | POST | `https://manga.bilibili.com/twirp/activity.v1.Activity/ClockIn?platform=android` | 漫画补签 |
 | `manga_buy_episode` | POST | `https://manga.bilibili.com/twirp/comic.v1.Comic/BuyEpisode?platform=web` | 购买漫画章节 |
-| `manga_buy_episode_with_coupon` | POST | `https://manga.bilibili.com/twirp/comic.v1.Comic/BuyEpisode` | 使用漫读券购买漫画章节。 |
-| `manga_buy_episode_with_free` | POST | `https://manga.bilibili.com/twirp/comic.v1.Comic/BuyEpisode` | 使用新人等免购买漫画章节。 |
-| `manga_buy_episode_with_general_coupon` | POST | `https://manga.bilibili.com/twirp/comic.v1.Comic/BuyEpisode` | 使用通用券购买漫画章节。 |
+| `manga_buy_episode_with_coupon` | - | `-` | 使用漫读券购买漫画章节 |
+| `manga_buy_episode_with_free` | - | `-` | 使用新人等免购买漫画章节 |
+| `manga_buy_episode_with_general_coupon` | - | `-` | 使用通用券购买漫画章节 |
 | `manga_point_exchange` | POST | `https://manga.bilibili.com/twirp/pointshop.v1.Pointshop/Exchange` | 兑换物品 |
 
 ## activity
 
 | 函数 | 方法 | Endpoint | 用途 |
 | --- | --- | --- | --- |
-| `info` | GET | `https://pay.bilibili.com/paywallet/wallet/getUserWallet` | 获取活动主题信息。 |
-| `list` | GET | `https://api.bilibili.com/x/v2/reply` | 获取活动列表。 |
+| `info` | GET | `https://api.bilibili.com/x/activity/subject/info` | 获取活动主题信息。 |
+| `list` | GET | `https://api.bilibili.com/x/activity/page/list` | 获取活动列表。 |
 | `list_default` | GET | `-` | 使用 Bilibili Web 默认值获取活动列表。 |
 
 ## clientinfo
@@ -674,13 +700,13 @@
 
 | 函数 | 方法 | Endpoint | 用途 |
 | --- | --- | --- | --- |
-| `season_list` | GET | `https://api.bilibili.com/x/space/fav/season/list` | 列出当前已认证用户创建的合集。 |
-| `season_info` | GET | `https://manga.bilibili.com/twirp/user.v1.Season/GetSeasonInfo` | 按 season id 获取一个创作中心合集。 |
+| `season_list` | GET | `https://member.bilibili.com/x2/creative/web/seasons` | 列出当前已认证用户创建的合集。 |
+| `season_info` | GET | `https://member.bilibili.com/x2/creative/web/season` | 按 season id 获取一个创作中心合集。 |
 | `season_by_aid` | GET | `https://member.bilibili.com/x2/creative/web/season/aid` | 获取包含指定 archive id 的合集。 |
 | `season_section_episodes` | GET | `https://member.bilibili.com/x2/creative/web/season/section` | 获取创作中心合集分区中的视频。 |
 | `archives_list` | GET | `https://member.bilibili.com/x2/creative/web/archives/sp` | 列出当前已认证创作者的稿件。 |
 | `archive_videos` | GET | `https://member.bilibili.com/x/web/archive/videos` | 获取创作者稿件的基础视频信息。 |
-| `up_stat` | GET | `https://api.bilibili.com/x/space/upstat` | 获取创作者视频统计。 |
+| `up_stat` | GET | `https://member.bilibili.com/x/web/index/stat` | 获取创作者视频统计。 |
 | `archive_compare` | GET | `https://member.bilibili.com/x/web/data/archive_diagnose/compare` | 获取创作者稿件对比统计。 |
 | `article_stat` | GET | `https://member.bilibili.com/x/web/data/article` | 获取创作者专栏统计。 |
 | `video_trend` | GET | `https://member.bilibili.com/x/web/data/pandect` | 获取创作者视频趋势数据。 |
@@ -711,12 +737,18 @@
 | `viewed_video_sponsor_time` | POST | `-` | 记录跳过片段（POST /api/viewedVideoSponsorTime）。 |
 | `segment_info` | GET | `-` | 获取片段详细信息（GET /api/segmentInfo，最多一次查询 10 个）。 |
 | `status` | GET | `-` | 检测服务可用性（GET /api/status/:value），返回服务运行时长文本。 |
-| `uptime_status` | GET | `{server}/api/status/uptime` | 检测服务可用性（返回服务运行时长文本）。 |
+| `uptime_status` | - | `-` | 检测服务可用性（GET /api/status/uptime）。 |
 | `user_info` | GET | `-` | 查询用户统计信息（GET /api/userInfo）。 |
 | `get_port_video` | GET | `-` | 查询空降参考（GET /api/portVideo），返回 B 站-YouTube 视频绑定记录。 |
 | `post_port_video` | POST | `-` | 提交视频绑定（POST /api/portVideo），返回绑定记录 UUID。 |
 
+## client
+
+| 函数 | 方法 | Endpoint | 用途 |
+| --- | --- | --- | --- |
+| `ensure_buvid_cookies` | GET | `https://api.bilibili.com/x/frontend/finger/spi` | 确保 cookie jar 已含游客 buvid3/buvid4。 |
+
 
 ---
 
-共 572 个公开方法。
+共 597 个公开方法。

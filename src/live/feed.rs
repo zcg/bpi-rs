@@ -10,7 +10,7 @@ use crate::sign::app::AppSigner;
 use crate::{BilibiliRequest, BpiError, BpiResult};
 
 const FEED_INDEX_ENDPOINT: &str = "https://api.live.bilibili.com/xlive/app-interface/v2/index/feed";
-const AREA_LIST_ENDPOINT: &str =
+const APP_AREA_LIST_ENDPOINT: &str =
     "https://api.live.bilibili.com/xlive/app-interface/v2/index/getAreaList";
 const SEARCH_LIVE_ENDPOINT: &str =
     "https://api.live.bilibili.com/xlive/app-interface/v2/search_live";
@@ -771,7 +771,7 @@ impl<'a> LiveClient<'a> {
     /// 获取 APP 端直播分区列表。
     pub async fn area_list_app(&self, params: LiveAreaListParams) -> BpiResult<serde_json::Value> {
         self.client
-            .get(AREA_LIST_ENDPOINT)
+            .get(APP_AREA_LIST_ENDPOINT)
             .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_bpi_payload("live.area_list_app")
@@ -948,7 +948,7 @@ mod tests {
             "https://api.live.bilibili.com/xlive/app-interface/v2/index/feed"
         );
         assert_eq!(
-            AREA_LIST_ENDPOINT,
+            APP_AREA_LIST_ENDPOINT,
             "https://api.live.bilibili.com/xlive/app-interface/v2/index/getAreaList"
         );
         assert_eq!(

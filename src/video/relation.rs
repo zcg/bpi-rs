@@ -16,7 +16,7 @@ const PGC_EPISODE_COMMUNITY_ENDPOINT: &str =
 
 /// `/x/web-interface/archive/relation` 返回的载荷。
 ///
-/// ⚠️ 五个标记字段用 [`flexible::bool_field`] 宽容反序列化：该接口文档与实测都用
+/// ⚠️ 五个标记字段用 `utils::flexible::bool_field` 宽容反序列化：该接口文档与实测都用
 /// **整数** `1`/`0` 表示"是/否"，而部分同类接口用原生 `true`/`false`。若按
 /// `#[serde(default)] bool` 建模，`serde_json` 不会把 `1` 解成 `true`，登录态下整个
 /// 响应会直接解码失败——而游客请求只返回 `-101`，没有 fixture 能提前发现。
