@@ -876,8 +876,8 @@ mod tests {
 
     #[test]
     fn search_params_include_public_app_params() -> BpiResult<()> {
-        let params = LiveSearchParams::new("bilibili", LiveSearchKind::Room, app_sign()?)?
-            .access_key("ak");
+        let params =
+            LiveSearchParams::new("bilibili", LiveSearchKind::Room, app_sign()?)?.access_key("ak");
         let pairs = params.query_pairs();
 
         assert!(pairs.contains(&("actionKey", "appkey".to_string())));

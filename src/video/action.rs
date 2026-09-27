@@ -302,15 +302,14 @@ fn resolve_aid(video_id: &LegacyVideoIdForm) -> BpiResult<u64> {
         return bv2av(&video_id.bvid)
             .ok_or_else(|| BpiError::invalid_parameter("bvid", "malformed bvid"));
     }
-    Err(BpiError::invalid_parameter("video_id", "aid or bvid is required"))
+    Err(BpiError::invalid_parameter(
+        "video_id",
+        "aid or bvid is required",
+    ))
 }
 
 /// 为 APP 接口请求追加 `appkey`/`ts`/`sign` 签名参数。
-fn append_app_sign(
-    pairs: &mut Vec<(&str, String)>,
-    signer: &AppSigner,
-    ts: u64,
-) -> BpiResult<()> {
+fn append_app_sign(pairs: &mut Vec<(&str, String)>, signer: &AppSigner, ts: u64) -> BpiResult<()> {
     let sign = signer.sign_at(pairs.iter().map(|(k, v)| (*k, v.as_str())), ts)?;
     pairs.push(("appkey", signer.appkey().to_string()));
     pairs.push(("ts", ts.to_string()));
@@ -422,8 +421,8 @@ mod tests {
     };
 
     use super::{
-        VideoCoinParams, VideoCoinStatusParams, VideoFavoriteParams, VideoLikeParams,
-        bv2av, legacy_video_id_form, resolve_aid, validate_coin_multiply,
+        VideoCoinParams, VideoCoinStatusParams, VideoFavoriteParams, VideoLikeParams, bv2av,
+        legacy_video_id_form, resolve_aid, validate_coin_multiply,
     };
 
     #[test]

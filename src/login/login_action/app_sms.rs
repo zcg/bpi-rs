@@ -235,15 +235,7 @@ impl LoginAppSmsCodeParams {
         signer: &AppSigner,
         ts: u64,
     ) -> BpiResult<Self> {
-        let params = Self::new(
-            tel,
-            cid,
-            buvid,
-            login_session_id,
-            signer.appkey(),
-            ts,
-            "0",
-        )?;
+        let params = Self::new(tel, cid, buvid, login_session_id, signer.appkey(), ts, "0")?;
         params.sign_with(signer, ts)
     }
 
@@ -923,14 +915,8 @@ mod tests {
     fn password_params_new_signed_covers_sent_form() -> BpiResult<()> {
         let signer = AppSigner::android();
         let ts = 1_700_000_000;
-        let params = LoginAppPasswordParams::new_signed(
-            "user",
-            "encrypted",
-            "dt",
-            TEST_BUVID,
-            &signer,
-            ts,
-        )?;
+        let params =
+            LoginAppPasswordParams::new_signed("user", "encrypted", "dt", TEST_BUVID, &signer, ts)?;
         let expected = signer.sign_at(
             params
                 .form_pairs()

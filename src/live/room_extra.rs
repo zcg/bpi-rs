@@ -798,8 +798,7 @@ mod tests {
         let with_key = LiveFeedbackParams::new_signed("id-1", "room", room_id()?, &signer, ts)?
             .access_key("ak")
             .sign_with(&signer, ts)?;
-        let without_key =
-            LiveFeedbackParams::new_signed("id-1", "room", room_id()?, &signer, ts)?;
+        let without_key = LiveFeedbackParams::new_signed("id-1", "room", room_id()?, &signer, ts)?;
 
         assert_ne!(with_key.app_sign.sign, without_key.app_sign.sign);
         Ok(())

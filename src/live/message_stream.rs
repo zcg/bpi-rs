@@ -21,7 +21,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::protocol::Message;
-use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 use crate::live::LiveClient;
 use crate::{BpiClient, BpiError, BpiResult};
@@ -228,8 +228,7 @@ fn encode_packet(body: &[u8], ver: u16, op: u32) -> Vec<u8> {
 fn process_buffer(buf: &mut Vec<u8>, out: &mut Vec<LiveMessage>) {
     let mut pos = 0usize;
     while pos + HEADER_LEN <= buf.len() {
-        let len =
-            u32::from_be_bytes(buf[pos..pos + 4].try_into().expect("4 bytes")) as usize;
+        let len = u32::from_be_bytes(buf[pos..pos + 4].try_into().expect("4 bytes")) as usize;
         if len < HEADER_LEN || pos + len > buf.len() {
             break;
         }
@@ -330,9 +329,16 @@ fn push_cmd(body: &[u8], out: &mut Vec<LiveMessage>) {
             });
             return;
         };
-        let text = info.get(1).and_then(|t| t.as_str()).unwrap_or("").to_string();
+        let text = info
+            .get(1)
+            .and_then(|t| t.as_str())
+            .unwrap_or("")
+            .to_string();
         let user = info.get(2).and_then(|u| u.as_array());
-        let uid = user.and_then(|u| u.get(0)).and_then(|v| v.as_i64()).unwrap_or(0);
+        let uid = user
+            .and_then(|u| u.first())
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0);
         let uname = user
             .and_then(|u| u.get(1))
             .and_then(|v| v.as_str())
@@ -390,7 +396,7 @@ fn fallback_buvid() -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
-    format!("XY{:032x}", now.as_nanos() as u128)
+    format!("XY{:032x}", now.as_nanos())
 }
 
 fn is_auth_confirmed(m: &LiveMessage) -> bool {

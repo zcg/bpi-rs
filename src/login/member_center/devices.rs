@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::login::LoginClient;
-use crate::login::login_action::app_sms::{AppSignParams, APP_STATISTICS, validate_app_sign};
+use crate::login::login_action::app_sms::{APP_STATISTICS, AppSignParams, validate_app_sign};
 use crate::sign::app::AppSigner;
 use crate::{BilibiliRequest, BpiError, BpiResult};
 
@@ -716,11 +716,8 @@ mod tests {
     fn tv_qr_signed_for_poll_covers_auth_code_query() -> BpiResult<()> {
         let signer = AppSigner::android();
         let ts = 1_700_000_000;
-        let params = LoginTvQrParams::new_signed(&signer, ts)?.signed_for_poll(
-            "code-123",
-            &signer,
-            ts,
-        )?;
+        let params =
+            LoginTvQrParams::new_signed(&signer, ts)?.signed_for_poll("code-123", &signer, ts)?;
         let expected = signer.sign_at(
             params
                 .poll_query_pairs("code-123")
@@ -805,13 +802,15 @@ mod tests {
 
     #[test]
     fn login_devices_params_reject_blank_buvid() -> BpiResult<()> {
-        assert!(LoginDevicesParams::new(
-            " ",
-            "csrf",
-            "access-key",
-            AppSignParams::new("dfca71928277209b", 1_700_000_000, "signature")?,
-        )
-        .is_err());
+        assert!(
+            LoginDevicesParams::new(
+                " ",
+                "csrf",
+                "access-key",
+                AppSignParams::new("dfca71928277209b", 1_700_000_000, "signature")?,
+            )
+            .is_err()
+        );
         Ok(())
     }
 

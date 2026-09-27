@@ -44,7 +44,6 @@ pub use interaction::{
     VideoTripleParams, VideoTripleResult,
 };
 pub use model::{VideoDetail, VideoOwner, VideoPage, VideoRelated, VideoStat, VideoTag, VideoView};
-pub use recommend::Dimension;
 pub use params::{
     InteractiveVideoInfoParams, VideoAiSummaryParams, VideoDescParams, VideoDetailParams,
     VideoHomepageRecommendationsParams, VideoId, VideoOnlineTotalParams, VideoPageListParams,
@@ -56,6 +55,7 @@ pub use playback::{
     VideoClickParams, VideoCoverPreviewParams, VideoHeartbeatParams, VideoProgressBarData,
     VideoProgressBarEvents, VideoProgressBarParams, VideoShot, VideoShotParams,
 };
+pub use recommend::Dimension;
 pub use relation::{
     PgcEpisodeCommunity, PgcEpisodeCommunityParams, VideoRelationParams, VideoRelationStatus,
 };

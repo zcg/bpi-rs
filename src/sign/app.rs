@@ -218,10 +218,7 @@ mod tests {
     fn sign_at_overrides_provided_appkey_and_ts() {
         let signer = AppSigner::android();
         let direct = signer
-            .sign_at(
-                [("appkey", "fake"), ("ts", "0"), ("a", "1")],
-                1_700_000_000,
-            )
+            .sign_at([("appkey", "fake"), ("ts", "0"), ("a", "1")], 1_700_000_000)
             .expect("sign should succeed");
         let plain = signer
             .sign_at([("a", "1")], 1_700_000_000)
@@ -246,7 +243,10 @@ mod tests {
         // sign_at 期望传入原始未编码值，内部按 encodeComponent 规则编码后再签名。
         let signer = AppSigner::android();
         let sign = signer
-            .sign_at([("url", "https://www.bilibili.com/a b!c'()")], 1_700_000_000)
+            .sign_at(
+                [("url", "https://www.bilibili.com/a b!c'()")],
+                1_700_000_000,
+            )
             .expect("sign should succeed");
 
         // md5("url=https%3A%2F%2Fwww.bilibili.com%2Fa%20b%21c%27%28%29&appkey=...&ts=1700000000" + appsec)
@@ -270,9 +270,17 @@ mod tests {
     #[test]
     fn sign_at_rejects_empty_param_set() {
         let signer = AppSigner::android();
-        let err = signer.sign_at(Vec::<(&str, &str)>::new(), 1_700_000_000).unwrap_err();
+        let err = signer
+            .sign_at(Vec::<(&str, &str)>::new(), 1_700_000_000)
+            .unwrap_err();
 
-        assert!(matches!(err, BpiError::InvalidParameter { field: "params", .. }));
+        assert!(matches!(
+            err,
+            BpiError::InvalidParameter {
+                field: "params",
+                ..
+            }
+        ));
     }
 
     #[test]

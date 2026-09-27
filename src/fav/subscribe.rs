@@ -306,7 +306,11 @@ impl FavFolderSortParams {
             ));
         }
 
-        Ok(Self { sort, csrf, app_sign })
+        Ok(Self {
+            sort,
+            csrf,
+            app_sign,
+        })
     }
 
     /// 使用 [`AppSigner`] 与当前参数集自动生成 APP 签名。
@@ -333,11 +337,7 @@ impl FavFolderSortParams {
         signer: &AppSigner,
         ts: u64,
     ) -> BpiResult<Self> {
-        let params = Self::new(
-            sort,
-            csrf,
-            AppSignParams::placeholder(signer.appkey(), ts),
-        )?;
+        let params = Self::new(sort, csrf, AppSignParams::placeholder(signer.appkey(), ts))?;
         params.sign_with(signer, ts)
     }
 
@@ -701,12 +701,14 @@ mod tests {
 
     #[test]
     fn folder_sort_params_reject_blank_csrf() -> BpiResult<()> {
-        assert!(FavFolderSortParams::new(
-            [1, 2],
-            " ",
-            AppSignParams::new("dfca71928277209b", 1_700_000_000, "signature")?,
-        )
-        .is_err());
+        assert!(
+            FavFolderSortParams::new(
+                [1, 2],
+                " ",
+                AppSignParams::new("dfca71928277209b", 1_700_000_000, "signature")?,
+            )
+            .is_err()
+        );
         Ok(())
     }
 
@@ -734,8 +736,13 @@ mod tests {
     fn resource_sort_new_signed_covers_sent_form() -> BpiResult<()> {
         let signer = AppSigner::android();
         let ts = 1_700_000_000;
-        let params =
-            FavResourceSortParams::new_signed(media_id()?, ["1:2", "3:2"], "csrf-token", &signer, ts)?;
+        let params = FavResourceSortParams::new_signed(
+            media_id()?,
+            ["1:2", "3:2"],
+            "csrf-token",
+            &signer,
+            ts,
+        )?;
         let expected = signer.sign_at(
             params
                 .form_pairs()

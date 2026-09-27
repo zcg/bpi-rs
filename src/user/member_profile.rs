@@ -179,20 +179,14 @@ mod tests {
     fn member_profile_params_reject_blank_value_or_access_key() -> BpiResult<()> {
         let app_sign = AppSignParams::new("dfca71928277209b", 1_700_000_000, "signature")?;
 
-        assert!(MemberProfileUpdateParams::new(
-            MemberProfileKind::Uname,
-            " ",
-            "ak",
-            app_sign.clone(),
-        )
-        .is_err());
-        assert!(MemberProfileUpdateParams::new(
-            MemberProfileKind::Uname,
-            "name",
-            "",
-            app_sign,
-        )
-        .is_err());
+        assert!(
+            MemberProfileUpdateParams::new(MemberProfileKind::Uname, " ", "ak", app_sign.clone(),)
+                .is_err()
+        );
+        assert!(
+            MemberProfileUpdateParams::new(MemberProfileKind::Uname, "name", "", app_sign,)
+                .is_err()
+        );
         Ok(())
     }
 

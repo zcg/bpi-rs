@@ -25,7 +25,6 @@ pub mod silent_user_manage;
 pub mod user;
 
 pub use client::LiveClient;
-pub use message_stream::{LiveDanmaku, LiveMessage, LiveMessageStream};
 pub use extra::{
     LiveFansMedalPanelParams, LiveFollowedAnchorParams, LiveGiftBagItem, LiveGiftBagList,
     LiveGiftConfigParams, LiveHalfInitialParams, LiveOnlineGoldRankParams, LiveRoomRankParams,
@@ -35,6 +34,7 @@ pub use feed::{
     LiveAreaListParams, LiveFavTagListParams, LiveFavTagParams, LiveFeedIndexParams,
     LiveRoomAreaListParams, LiveSearchKind, LiveSearchParams, LiveSecondListParams,
 };
+pub use message_stream::{LiveDanmaku, LiveMessage, LiveMessageStream};
 pub use room_extra::{
     LiveContributionRank, LiveContributionRankParams, LiveDanmakuReportParams, LiveFeedbackParams,
     LiveGuardCardParams, LiveH5RoomInfo, LiveLikeReportParams, LiveRoomIdParams,

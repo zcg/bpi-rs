@@ -216,9 +216,8 @@ impl<'a> VideoClient<'a> {
             .send_request("video.subtitle")
             .await?;
 
-        let content = serde_json::from_slice(&bytes).map_err(|source| {
-            BpiError::response_decode(source, bytes)
-        })?;
+        let content = serde_json::from_slice(&bytes)
+            .map_err(|source| BpiError::response_decode(source, bytes))?;
         Ok(content)
     }
 

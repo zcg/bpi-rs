@@ -21,6 +21,7 @@ pub mod status_number;
 
 pub use client::UserClient;
 pub use contract::{UserContractAddParams, UserContractMessageParams};
+pub use member_profile::{MemberProfileKind, MemberProfileUpdateParams};
 pub use model::{
     UserAlbumCount, UserBangumiFollow, UserBangumiFollowList, UserBangumiLatestEpisode,
     UserBangumiRating, UserBatchCard, UserBatchInfo, UserBatchVip, UserCardProfile,
@@ -39,7 +40,6 @@ pub use params::{
     UserSpaceNoticeParams, UserSpaceParams, UserUpStatParams, UserUploadedVideoOrder,
     UserUploadedVideosParams,
 };
-pub use member_profile::{MemberProfileKind, MemberProfileUpdateParams};
 pub use privacy::{
     UserRecentVideoParams, UserRelationDetail, UserRelationQueryParams, UserReportParams,
     UserSpacePrivacyModifyParams, UserSpacePrivacySetting,
