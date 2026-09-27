@@ -438,11 +438,19 @@ impl LiveHalfInitialParams {
 
 impl<'a> LiveClient<'a> {
     /// 获取直播间信息（标题、简介等）。
+    ///
+    /// ⚠️ 该接口**必须**带 WBI 签名：不加 `wts`/`w_rid` 实测直接返回 `-352`
+    /// 风控拒绝（同模块的 `danmu_info` 早就是签名的，这里此前是遗漏）。
     pub async fn get_info_by_room(&self, room_id: RoomId) -> BpiResult<serde_json::Value> {
+        let query = self
+            .client
+            .get_wbi_sign2(vec![("room_id", room_id.to_string())])
+            .await?;
+
         self.client
             .get(ROOM_INFO_ENDPOINT)
             .with_bilibili_headers()
-            .query(&[("room_id", room_id.to_string())])
+            .query(&query)
             .send_bpi_payload("live.get_info_by_room")
             .await
     }

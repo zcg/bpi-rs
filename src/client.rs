@@ -598,6 +598,20 @@ impl BpiClient {
         }
     }
 
+    /// 从 cookie jar 读取 buvid3 明文。
+    ///
+    /// 优先 jar（含 [`Self::ensure_buvid_cookies`] 补齐的游客 buvid），其次登录
+    /// 账号里的 `buvid3`。返回 None 表示两者都没有——调用方**不要**编造：伪造
+    /// buvid 会被弹幕 WS 直接 close 1006 拒掉（见
+    /// [`crate::live::message_stream`]），拿一个明显无效的值不如显式报错。
+    pub fn buvid3(&self) -> Option<String> {
+        self.buvid3_from_jar().or_else(|| {
+            self.get_account()
+                .map(|a| a.buvid3)
+                .filter(|s| !s.is_empty())
+        })
+    }
+
     /// 从 cookie jar 读取游客 buvid3 明文（`buvid` header 用）。
     ///
     /// [`Self::ensure_buvid_cookies`] 已保证 jar 含 buvid3；读到（未补齐或

@@ -3,6 +3,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::value::RawValue;
 
 use crate::{BpiError, BpiResult, response::ApiEnvelope};
 
@@ -33,11 +34,17 @@ pub struct TransportEnvelope<T> {
 /// 单独建模（而不是复用 `ApiEnvelope<IgnoredAny>`）是为了在**同一遍扫描**里既取到
 /// `code`/`message`，又不漏掉 `data.v_voucher`。
 ///
-/// 关键性质：`data` 的类型是 [`VoucherProbe`] 而非 `IgnoredAny`——serde 命中已知
-/// 字段就取值、遇未知字段跳过，**不构造 `serde_json::Value` 树**。这是本结构存在
-/// 的全部理由：凭证检测做成全接口默认行为后，若沿用"再 `from_slice::<Value>` 解析
-/// 一次完整响应"的做法，等于每个响应多一次全量 JSON 解析 + 全量分配，而这笔开销
-/// 会落在 `playurl`（数百 KB）、首页推荐流、弹幕列表这些热路径上。
+/// `data` 的类型是 [`RawValue`] 而非 `IgnoredAny`：它只是**借用**响应里那一段原文，
+/// 既不构造 `serde_json::Value` 树，也不会因 `data` 的实际形状（数组/标量/对象）
+/// 而解析失败。这是本结构存在的全部理由：凭证检测是全接口默认行为，若改为"再
+/// `from_slice::<Value>` 解析一次完整响应"，等于每个响应多一次全量解析 + 全量分配，
+/// 而这笔开销会落在 `playurl`（数百 KB）、首页推荐流、弹幕列表这些热路径上。
+///
+/// ⚠️ 曾经把 `data` 直接声明成 `VoucherProbe` struct，结果是**所有 `data` 不是对象的
+/// 接口全部解码失败**：`#[serde(default)]` 只在字段缺失时兜底，不阻止 struct 自身的
+/// 类型检查，`data: [{...}]` 会直接报 `invalid type: sequence, expected struct`。
+/// 实测 `room/v1/Area/getList`（`data` 是数组）、`x/click-interface/click/now`
+/// （`data` 是数字）都因此 100% 失败——原始响应完全正常。
 #[derive(Debug, Deserialize)]
 struct HeaderProbe<'a> {
     #[serde(default)]
@@ -45,7 +52,7 @@ struct HeaderProbe<'a> {
     #[serde(default)]
     errno: Option<i32>,
     #[serde(default, borrow)]
-    data: Option<VoucherProbe<'a>>,
+    data: Option<&'a RawValue>,
     #[serde(default)]
     message: Option<String>,
     #[serde(default)]
@@ -90,10 +97,17 @@ impl<'a> HeaderProbe<'a> {
     }
 
     /// 非空的风控凭证（空串不算——成功响应里常见 `v_voucher: ""` 的占位）。
+    ///
+    /// 先用子串匹配短路：`data` 里没有 `"v_voucher"` 这个键就直接返回，绝大多数
+    /// 响应走这条零成本路径；只有真命中才把 `data` 解成 [`VoucherProbe`]。
     fn voucher(&self) -> Option<String> {
-        self.data
-            .as_ref()
-            .and_then(|data| data.v_voucher)
+        let raw = self.data?.get();
+        if !raw.contains("\"v_voucher\"") {
+            return None;
+        }
+        let probe = serde_json::from_str::<VoucherProbe<'_>>(raw).ok()?;
+        probe
+            .v_voucher
             .filter(|voucher| !voucher.is_empty())
             .map(str::to_string)
     }
@@ -146,8 +160,8 @@ impl TransportResponse {
     /// 不做类型化解码"的诊断场景使用。
     ///
     /// 实现刻意不用 `from_slice::<serde_json::Value>`：那会把整个响应建成一棵
-    /// `Value` 树（`playurl` 动辄数百 KB），只为读一个字符串。改用只认 `v_voucher`
-    /// 的探测结构后，serde 跳过其余字段而不分配。
+    /// `Value` 树（`playurl` 动辄数百 KB），只为读一个字符串。改成先借
+    /// [`RawValue`] 取 `data` 原文、子串命中后再定点解析，其余情况零分配。
     pub fn v_voucher(&self) -> Option<String> {
         serde_json::from_slice::<HeaderProbe<'_>>(&self.body)
             .ok()
@@ -320,6 +334,78 @@ mod tests {
         assert_eq!(err.response_body(), Some(body.as_ref()));
     }
 
+    /// `data` 不是对象时，凭证探测**不得**让整个响应解码失败。
+    ///
+    /// 这是一条实测踩到的真实回归：把 `data` 声明成 `VoucherProbe` struct 后，
+    /// `room/v1/Area/getList`（`data` 是数组）与 `x/click-interface/click/now`
+    /// （`data` 是数字）都 100% 解码失败，报的还是"数据有问题"这种指向错误
+    /// 方向的错。原始响应完全正常。
+    #[test]
+    fn voucher_scan_tolerates_non_object_payloads() {
+        for body in [
+            r#"{ "code": 0, "message": "0", "data": [ { "id": 2, "name": "game" } ] }"#.as_bytes(),
+            &br#"{ "code": 0, "message": "0", "data": 1700000000 }"#[..],
+            &br#"{ "code": 0, "message": "0", "data": "plain string" }"#[..],
+            &br#"{ "code": 0, "message": "0", "data": true }"#[..],
+            &br#"{ "code": 0, "message": "0", "data": { "nested": { "v_voucher": "not-top-level" } } }"#[..],
+        ] {
+            let response = TransportResponse {
+                metadata: ResponseMetadata {
+                    status: 200,
+                    duration: Duration::from_millis(1),
+                    api_code: None,
+                },
+                body: Bytes::from_static(body),
+            };
+
+            assert!(
+                response.v_voucher().is_none(),
+                "{} 不应报出凭证",
+                String::from_utf8_lossy(body)
+            );
+            // 关键：凭证探测通过后，正常解码路径必须可用（用能吃任意形状的模型，
+            // 避免把"模型与数据不匹配"误判成探测失败）。
+            response.decode_api_envelope::<serde_json::Value>().unwrap_or_else(|e| {
+                panic!("{} 应能解出 envelope: {e}", String::from_utf8_lossy(body))
+            });
+        }
+    }
+
+    /// 反过来，`data` 是对象时凭证仍必须被检出（防止上一条修复把检测改没了）。
+    #[test]
+    fn voucher_scan_still_detects_object_payloads() {
+        let response = TransportResponse {
+            metadata: ResponseMetadata {
+                status: 200,
+                duration: Duration::from_millis(1),
+                api_code: None,
+            },
+            body: Bytes::from_static(
+                br#"{ "code": 0, "data": { "list": [], "v_voucher": "v-1" } }"#,
+            ),
+        };
+
+        assert_eq!(response.v_voucher().as_deref(), Some("v-1"));
+    }
+
+    /// 嵌套在 `data` 内部的 `v_voucher`（不是 `data.v_voucher`）不算风控凭证，
+    /// 也不该让响应解码失败。
+    #[test]
+    fn nested_voucher_key_is_not_treated_as_risk_control() {
+        let response = TransportResponse {
+            metadata: ResponseMetadata {
+                status: 200,
+                duration: Duration::from_millis(1),
+                api_code: None,
+            },
+            body: Bytes::from_static(
+                br#"{ "code": 0, "data": { "info": { "v_voucher": "inner" }, "v_voucher": "" } }"#,
+            ),
+        };
+
+        assert_eq!(response.v_voucher(), None);
+    }
+
     #[test]
     fn v_voucher_returns_risk_control_voucher_from_payload() {
         let response = TransportResponse {
@@ -479,20 +565,62 @@ mod tests {
         assert_eq!(err.v_voucher(), Some("v-big"));
     }
 
+    /// `data` **不是对象**的接口必须照常解码。
+    ///
+    /// 这条是踩过坑才补上的：早先头部探测把 `data` 直接声明成 `VoucherProbe`
+    /// struct，而 `#[serde(default)]` 只在字段缺失时兜底、**不阻止 struct 自身的
+    /// 类型检查**——于是 `data: [...]`（数组）与 `data: 123`（标量）会直接报
+    /// `invalid type: sequence, expected struct`，让这些接口 100% 失败，而响应
+    /// 本身完全正常。实测 `room/v1/Area/getList`（数组）与
+    /// `x/click-interface/click/now`（数字）都中招。
+    ///
+    /// 修法是让 `data` 借用为 `RawValue`（与形状无关），凭证靠子串匹配 + 定点解析。
+    /// 本测试锁死这个性质，防止有人再把 `data` 换回具体类型。
     #[test]
-    fn voucher_hit_counter_increases_only_on_detection() {
-        let before = risk_control_voucher_hits();
+    fn non_object_data_shapes_decode_normally() -> BpiResult<()> {
+        for body in [
+            &br#"{ "code": 0, "data": [ { "id": 1 } ] }"#[..],
+            &br#"{ "code": 0, "data": 12345 }"#[..],
+            &br#"{ "code": 0, "data": "text" }"#[..],
+            &br#"{ "code": 0, "data": true }"#[..],
+        ] {
+            let envelope = json_response(body)
+                .decode_api_envelope::<serde_json::Value>()
+                .unwrap_or_else(|e| panic!("{} 应能解码: {e}", String::from_utf8_lossy(body)));
+            assert_eq!(envelope.envelope.code, 0);
+            assert!(
+                envelope.envelope.data.is_some(),
+                "{} 的 data 不应丢失",
+                String::from_utf8_lossy(body)
+            );
+        }
+        Ok(())
+    }
 
-        assert!(
-            json_response(br#"{ "code": 0, "data": { "value": 1 } }"#)
-                .decode_api_envelope::<Payload>()
-                .is_ok()
-        );
-        assert_eq!(risk_control_voucher_hits(), before, "正常响应不应计数");
+    /// 非对象的 `data` 里即便出现了 `v_voucher` 字样，也**不能**被误判成风控凭证
+    /// （子串匹配命中了，但定点解析必须失败并安静返回 None）。
+    #[test]
+    fn voucher_text_in_non_object_payload_is_not_a_false_positive() {
+        let result = json_response(br#"{ "code": 0, "data": "v_voucher:abc" }"#)
+            .decode_api_envelope::<serde_json::Value>();
+        assert!(result.is_ok(), "字符串 data 应照常解码");
+    }
+
+    #[test]
+    fn voucher_hit_counter_increases_on_detection() {
+        // 只断言**单调递增**，不断言精确值：计数器是进程级全局量，而测试默认多线程
+        // 并行——同批其它用例会各自触发检测，写死 `before` / `before + 1` 必然被并发
+        // 干扰（实测正是这样变成偶发失败的）。`> before` 在有并发干扰时依然成立，
+        // 且仍能证明"检出即计数"。
+        //
+        // 反向断言（"正常响应不计数"）刻意**不**放这里：它同样无法与并发区分。那条
+        // 性质由 `ordinary_responses_are_never_flagged_as_risk_control` 以错误**类型**
+        // （而非计数）来保证。
+        let before = risk_control_voucher_hits();
 
         let _ = json_response(br#"{ "code": 0, "data": { "v_voucher": "v" } }"#)
             .decode_api_envelope::<Payload>();
-        assert_eq!(risk_control_voucher_hits(), before + 1, "检出风控应计数");
+        assert!(risk_control_voucher_hits() > before, "检出风控应计数");
     }
 
     #[test]

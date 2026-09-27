@@ -91,30 +91,57 @@ pub struct LiveMessageStream {
 }
 
 impl LiveMessageStream {
-    /// 建立直播间弹幕连接（danmu_info → WS → AUTH，等待认证通过）。
+    /// 建立直播间弹幕连接（ensure_buvid → danmu_info → WS → AUTH，等待认证通过）。
     pub async fn connect(client: &BpiClient, room_id: u64) -> BpiResult<Self> {
+        // buvid 必须在取 token 之前就位：认证包的 `buvid` 用它，服务端对伪造值
+        // 直接 close 1006。游客客户端没有 Account，只能靠 spi 补出的 jar cookie。
+        client.ensure_buvid_cookies().await?;
+
         let info = client.live().danmu_info(room_id, 0).await?;
-        let host = info
-            .host_list
-            .first()
-            .ok_or_else(|| BpiError::network("live danmu info returned no host"))?;
-        let url = format!("wss://{}:{}/sub", host.host, host.wss_port);
-        let (ws, _response) = connect_async(&url)
-            .await
-            .map_err(|e| BpiError::network(format!("danmaku ws connect: {e}")))?;
-        let mut ws = ws;
+        if info.host_list.is_empty() {
+            return Err(BpiError::network("live danmu info returned no host"));
+        }
+
+        // host_list 是**候选**列表：首个接入点可能已下线或握手失败（实测会出现
+        // closed / 1006），必须逐个回退，而不是只试第一个就整体失败。
+        let mut ws = None;
+        let mut last_err = String::new();
+        for host in &info.host_list {
+            let url = format!("wss://{}:{}/sub", host.host, host.wss_port);
+            match connect_async(&url).await {
+                Ok((socket, _response)) => {
+                    ws = Some(socket);
+                    break;
+                }
+                Err(e) => {
+                    tracing::debug!(host = %url, "弹幕 WS 接入点不可用，尝试下一个");
+                    last_err = format!("{url}: {e}");
+                }
+            }
+        }
+        let mut ws = ws.ok_or_else(|| {
+            BpiError::network(format!(
+                "danmaku ws connect: {} 个接入点均失败，最后一个: {last_err}",
+                info.host_list.len()
+            ))
+        })?;
 
         // 认证包：protover=3（brotli 压缩接收），platform=web
+        //
+        // buvid 必须是**真实** buvid3：上游实测伪造 buvid 的游客连接会被
+        // close 1006 直接拒掉。真实值此前已经可达（`danmu_info` 内部触发 WBI
+        // 签名 → `ensure_buvid_cookies` 已把 spi 的 b_3 种进 jar），这里过去却
+        // 只看 `get_account()`，游客永远拿不到 Account，于是走了伪造分支。
         let account = client.get_account();
         let uid = account
             .as_ref()
             .and_then(|a| a.dede_user_id.parse::<i64>().ok())
             .unwrap_or(0);
-        let buvid = account
-            .as_ref()
-            .map(|a| a.buvid3.clone())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(fallback_buvid);
+        let buvid = client.buvid3().ok_or_else(|| {
+            BpiError::missing_prerequisite(
+                "弹幕 WS 需要真实 buvid3：先调用 BpiClient::ensure_buvid_cookies()，或注入含 buvid3 的 cookie",
+            )
+        })?;
         let auth_body = serde_json::json!({
             "uid": uid,
             "roomid": room_id,
@@ -314,10 +341,31 @@ struct InnerPacket {
     body: Vec<u8>,
 }
 
+/// 把一个内层包 body 拆成若干条消息写入 `out`。
+///
+/// **为什么不能整块 `from_slice`**：一个 op5 内层包可以携带**多条** JSON，用
+/// `0x00`~`0x1f` 的控制符（上游多用 `0x1f`）拼接。上游解析逻辑是
+/// `body.split(/[\x00-\x1f]+/)` 后逐条 `try parse`。整块解析会因为 trailing data
+/// 直接失败——而原先的实现是 `else { return }`，**整帧消息被静默丢弃**，调用方
+/// 只看到"弹幕偶尔少几条"，且没有任何错误可查。实测 `DANMU_MSG`、
+/// `INTERACT_WORD_V2`、`ONLINE_RANK_COUNT` 经常同帧出现。
+///
+/// 按控制符切分是安全的：RFC 8259 规定 JSON 文本里未转义的控制字符本身就是非法
+/// 字符，合法 JSON 内部的控制符只可能以 `\u00XX` 六字符转义形式存在，不受切分影响。
 fn push_cmd(body: &[u8], out: &mut Vec<LiveMessage>) {
-    let Ok(value) = serde_json::from_slice::<Value>(body) else {
+    for part in body.split(|b| *b <= 0x1f) {
+        push_one_json(part, out);
+    }
+}
+
+/// 解析单条 JSON 并分发；解析失败或非对象则跳过（不牵连同批其它消息）。
+fn push_one_json(part: &[u8], out: &mut Vec<LiveMessage>) {
+    let Ok(value) = serde_json::from_slice::<Value>(part) else {
         return;
     };
+    if !value.is_object() {
+        return;
+    }
     let Some(cmd) = value.get("cmd").and_then(|c| c.as_str()) else {
         return;
     };
@@ -390,18 +438,26 @@ fn brotli_decompress(data: &[u8]) -> Result<Vec<u8>, BpiError> {
     Ok(out)
 }
 
-/// 游客（无登录）且无 buvid3 cookie 时生成的客户端标识。
-/// B 站 buvid 格式为 `XY` 前缀 + 十六进制串。
-fn fallback_buvid() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    format!("XY{:032x}", now.as_nanos())
-}
-
+/// 该消息是否可视为「认证已通过」。
+///
+/// 认证回包必须**校验 `code`**：上游用 `0` 表示成功、`-101` 表示 token 无效。
+/// 不校验时，`getDanmuInfo` 返回空 token 这一已知失败模式会被判成"认证通过"，
+/// `connect()` 照常返回 `Ok`，失败被完全吞掉。
 fn is_auth_confirmed(m: &LiveMessage) -> bool {
     match m {
-        LiveMessage::Cmd { cmd, .. } => cmd == "AUTH_REPLY" || cmd == "AUTH_SUCCESS",
+        LiveMessage::Cmd { cmd, data } => {
+            let is_auth_reply = cmd == "AUTH_REPLY" || cmd == "AUTH_SUCCESS";
+            if !is_auth_reply {
+                return false;
+            }
+            match data.get("code").and_then(Value::as_i64) {
+                Some(0) | None => true,
+                Some(code) => {
+                    tracing::warn!(code, "弹幕 WS 认证被拒绝");
+                    false
+                }
+            }
+        }
         // 心跳回包 / 首条弹幕只会在认证通过后被服务端下发，同样证明链路已通。
         LiveMessage::Danmaku(_) | LiveMessage::OnlineCount(_) => true,
     }
@@ -488,6 +544,72 @@ mod tests {
             other => panic!("unexpected: {other:?}"),
         }
         assert!(is_auth_confirmed(&out[0]));
+    }
+
+    /// 一个 op5 内层包的 body 可能是**多条 JSON 用控制符（`\x00`~`\x1f`）拼接**。
+    ///
+    /// 上游在 `DANMU_MSG` + `INTERACT_WORD_V2` + `ONLINE_RANK_COUNT` 同帧的高频
+    /// 房间里会这么发。用 `from_slice` 解析整块会因为 trailing data 失败，
+    /// 导致**整帧消息被静默丢弃**——调用方只看到"弹幕偶尔少几条"，无从排查。
+    #[test]
+    fn batched_body_splits_into_every_json_message() {
+        let danmu = r#"{"cmd":"DANMU_MSG","info":[[0,1,25,16711680,1700000000,0],"第一条",[123,"Alice",0,0,0]]}"#;
+        let rank = br#"{"cmd":"ONLINE_RANK_COUNT","data":{"count":1}}"#;
+        let guard = br#"{"cmd":"INTERACT_WORD_V2","data":{"pb":"base64=="}}"#;
+        let mut body = Vec::new();
+        body.extend_from_slice(danmu.as_bytes());
+        body.push(0x1f);
+        body.extend_from_slice(rank);
+        body.push(0x00);
+        body.extend_from_slice(guard);
+
+        let mut out = Vec::new();
+        push_cmd(&body, &mut out);
+
+        assert_eq!(
+            out.len(),
+            3,
+            "三条 JSON 应全部解出，实际只解出 {} 条",
+            out.len()
+        );
+        assert!(matches!(&out[0], LiveMessage::Danmaku(d) if d.text == "第一条"));
+        assert!(matches!(&out[1], LiveMessage::Cmd { cmd, .. } if cmd == "ONLINE_RANK_COUNT"));
+        assert!(matches!(&out[2], LiveMessage::Cmd { cmd, .. } if cmd == "INTERACT_WORD_V2"));
+    }
+
+    /// 分隔符之外还可能夹着无法解析的碎片（上游的分隔符不保证干净）。
+    /// 碎片必须被跳过而不是让整帧失败——这是"逐条 try parse"而非"整块 parse"
+    /// 的直接收益。
+    #[test]
+    fn unparsable_fragments_are_skipped_not_fatal() {
+        let mut body = Vec::new();
+        body.extend_from_slice(b"\x1f\x1fgarbage\x1f");
+        body.extend_from_slice(br#"{"cmd":"WATCHED_CHANGE","data":{"num":9}}"#);
+        body.extend_from_slice(b"\x00\x1f");
+
+        let mut out = Vec::new();
+        push_cmd(&body, &mut out);
+
+        assert_eq!(out.len(), 1);
+        assert!(matches!(&out[0], LiveMessage::Cmd { cmd, .. } if cmd == "WATCHED_CHANGE"));
+    }
+
+    /// 认证回包 `code != 0`（上游用 `-101` 表示 token 无效）必须能被识别为失败。
+    ///
+    /// 不校验 `code` 时，`getDanmuInfo` 返回空 token 这种已知失败模式会被当成
+    /// "认证成功"，错误被完全吞掉。
+    #[test]
+    fn auth_reply_with_error_code_is_not_confirmed() {
+        let pkt = encode_packet(br#"{"code":-101}"#, VER_AUTH, OP_AUTH_REPLY);
+        let mut buf = pkt;
+        let mut out = Vec::new();
+        process_buffer(&mut buf, &mut out);
+
+        assert_eq!(out.len(), 1);
+        assert!(
+            !is_auth_confirmed(&out[0]),
+            "code=-101 的认证回包不应算认证通过"
+        );
     }
 
     /// 真实连接集成测试：连接一个直播间弹幕 WS，验证 TLS 握手 + AUTH 认证 +

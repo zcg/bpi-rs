@@ -230,6 +230,13 @@ pub enum BpiError {
     #[error("数据解析失败: {message}")]
     Parse { message: String },
 
+    /// 客户端前置条件缺失（如未注入 `buvid3` 就连弹幕 WS）。
+    ///
+    /// 与 `MissingData` 分开：后者指"响应里没有 data"，是服务端行为；这里指
+    /// 客户端自己没准备好，**补救动作由调用方决定**，所以必须带上原因。
+    #[error("缺少前置条件: {reason}")]
+    PrerequisiteMissing { reason: String },
+
     /// 响应解码失败。
     ///
     /// 原因经 `safe_decode_reason` 脱敏：保留字段名/类型名等定位信息，
@@ -303,6 +310,17 @@ impl BpiError {
 
     pub fn missing_data() -> Self {
         BpiError::MissingData
+    }
+
+    /// 客户端侧前置条件缺失（如未注入 `buvid3` 就连弹幕 WS）。
+    ///
+    /// 与 [`Self::missing_data`] 分开：后者对应"响应里没有 data"，调用方无从
+    /// 得知该做什么；这里必须把**补救动作**写进消息——缺前置条件时静默失败或
+    /// 只报 `MissingData`，宿主既不知道是自己没配置，也无法行动。
+    pub fn missing_prerequisite(reason: impl Into<String>) -> Self {
+        BpiError::PrerequisiteMissing {
+            reason: reason.into(),
+        }
     }
 
     pub fn auth_required() -> Self {
@@ -421,6 +439,7 @@ impl BpiError {
             BpiError::Authentication { .. } => ErrorCategory::Auth,
             BpiError::Auth { .. } => ErrorCategory::Auth,
             BpiError::MissingData => ErrorCategory::Request,
+            BpiError::PrerequisiteMissing { .. } => ErrorCategory::Request,
             BpiError::RiskControl { .. } => ErrorCategory::RiskControl,
             BpiError::UnsupportedResponse { .. } => ErrorCategory::Request,
         }
