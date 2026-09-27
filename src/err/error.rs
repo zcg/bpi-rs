@@ -232,7 +232,7 @@ pub enum BpiError {
 
     /// 响应解码失败。
     ///
-    /// 原因经 [`safe_decode_reason`] 脱敏：保留字段名/类型名等定位信息，
+    /// 原因经 `safe_decode_reason` 脱敏：保留字段名/类型名等定位信息，
     /// 抹掉可能内嵌响应值的字符串字面量。
     #[error(
         "failed to decode response: {} at line {} column {}",

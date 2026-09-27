@@ -76,10 +76,10 @@ impl AppSignParams {
     }
 
     /// 使用给定 appkey 与 ts 创建占位签名，供参数 builder 组装后
-    /// 调用 [`sign_with`](Self::sign_with) 自动签名使用。
+    /// 调用各参数类型的 `sign_with` 自动签名使用。
     ///
     /// `sign` 以 `"0"` 占位以满足各参数构造的必填校验，真正的签名由
-    /// [`sign_with`](Self::sign_with) 基于完整参数集计算后替换。
+    /// `sign_with` 基于完整参数集计算后替换。
     pub fn placeholder(appkey: impl Into<String>, ts: u64) -> Self {
         Self {
             appkey: appkey.into(),
@@ -705,8 +705,8 @@ impl<'a> LoginClient<'a> {
     /// 使用短信验证码登录（APP 端）。
     ///
     /// 成功后 Cookie 与 access_token 信息在返回的 `data` 中，
-    /// 由调用方保存并调用 [`BpiClient::set_account_from_cookie_str`] 之类的
-    /// 接口应用登录态。
+    /// 由调用方保存并调用 [`BpiClient::set_account_from_cookie_str`](crate::BpiClient::set_account_from_cookie_str)
+    /// 之类的接口应用登录态。
     pub async fn login_with_app_sms(
         &self,
         params: LoginAppSmsLoginParams,

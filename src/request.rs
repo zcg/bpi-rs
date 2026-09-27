@@ -49,7 +49,7 @@ pub trait BilibiliRequest {
     /// 风控检测现在是全接口默认行为，两个方法行为完全一致。保留它只为不打断
     /// 既有调用点，**新代码不要用**——保留一个语义重复的方法，只会让下一个人
     /// 误以为"默认不检测、这个才检测"。
-    #[deprecated(since = "0.2.5", note = "v_voucher 检测已并入 send_bpi_payload")]
+    #[deprecated(since = "0.2.5", note = "v_voucher 检测已并入解码层")]
     fn send_bpi_payload_gaia<T>(
         self,
         operation_name: &str,
@@ -61,16 +61,7 @@ pub trait BilibiliRequest {
     fn log_url(self, operation_name: &str) -> Self;
 }
 
-/// 本进程累计检测到 `v_voucher` 风控凭证的次数。
-///
-/// `v_voucher` 的响应是**伪装成功**（`code=0`）：宿主若不显式检测，拿到的就是
-/// 一份结构完整但内容为空的正常数据，排查时看不出任何异常。把命中次数做成可查询
-/// 状态，宿主才能在出问题时第一时间确认"这是风控，不是接口变更"。
-pub fn risk_control_voucher_hits() -> u64 {
-    V_VOUCHER_HITS.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-static V_VOUCHER_HITS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub use crate::transport::response::risk_control_voucher_hits;
 
 impl BilibiliRequest for RequestBuilder {
     /// UserAgent + Referer + Origin
@@ -101,7 +92,6 @@ impl BilibiliRequest for RequestBuilder {
         let response =
             ReqwestTransport::send_request_builder(self.log_url(operation_name), operation_name)
                 .await?;
-        reject_risk_control_voucher(operation_name, &response)?;
         let result = decode_bpi_payload_response(operation_name, &response)?;
 
         log_success(operation_name, start);
@@ -116,7 +106,6 @@ impl BilibiliRequest for RequestBuilder {
         let response =
             ReqwestTransport::send_request_builder(self.log_url(operation_name), operation_name)
                 .await?;
-        reject_risk_control_voucher(operation_name, &response)?;
         let result = decode_bpi_optional_payload_response(operation_name, &response)?;
 
         log_success(operation_name, start);
@@ -149,7 +138,6 @@ where
     let response =
         ReqwestTransport::send_request_builder(request.log_url(operation_name), operation_name)
             .await?;
-    reject_risk_control_voucher(operation_name, &response)?;
     let result = decode_bpi_envelope_response(operation_name, &response)?;
 
     log_success(operation_name, start);
@@ -179,31 +167,6 @@ where
     decode_bpi_transport_response(operation_name, response, |decoded| {
         decoded.into_payload().map(|payload| payload.payload)
     })
-}
-
-/// 响应携带 `data.v_voucher` 时转成 [`BpiError::RiskControl`]。
-///
-/// **为什么放在解码之前、且对所有接口生效**：风控的伪装形态是 `code=0` + 结构
-/// 完整但内容为空的 `data`（外加一个 `v_voucher`）。若等到解码失败才发现，宿主
-/// 拿到的是 `MissingData` 或"字段缺失"这类**指向错误方向**的错误信息——真实原因
-/// （需要人机验证）被彻底掩盖。检测必须发生在任何类型化解码之前。
-///
-/// 代价是每个响应多解析一次 JSON（[`TransportResponse::v_voucher`]）。这是有意的
-/// 权衡：多一次 JSON 解析换取"风控永不被静默吞掉"，方向明确。652 份契约 fixture
-/// 中仅 1 份含 `v_voucher`（且确为风控响应），说明正常响应不会误触发。
-fn reject_risk_control_voucher(
-    operation_name: &str,
-    response: &TransportResponse,
-) -> Result<(), BpiError> {
-    let Some(voucher) = response.v_voucher() else {
-        return Ok(());
-    };
-    V_VOUCHER_HITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    tracing::warn!(
-        operation_name,
-        "检测到风控凭证 data.v_voucher（伪装成功响应），需 gaia 人机验证后重放"
-    );
-    Err(BpiError::risk_control(voucher))
 }
 
 fn decode_bpi_optional_payload_response<T>(
@@ -268,7 +231,7 @@ mod tests {
 
     use super::*;
     use crate::transport::{ResponseMetadata, TransportResponse};
-    use crate::{BpiError, BpiResult};
+    use crate::{ApiEnvelope, BpiError, BpiResult};
 
     #[derive(Debug, Deserialize, PartialEq, Eq)]
     struct Payload {
@@ -328,12 +291,16 @@ mod tests {
         Ok(())
     }
 
-    /// 风控的**伪装成功**形态：`code=0`，`data` 结构完整但业务字段被清空，
-    /// 只多出一个 `v_voucher`。这类响应若漏检，宿主的下场是"页面空白且没有任何
-    /// 错误提示"——比报错难查得多。
+    /// 风控检测现在发生在解码层（`TransportResponse::decode_api_envelope`），
+    /// 对**所有** `send_bpi_*` 端到端生效。此处只验证"必需 payload"这条主路径
+    /// 确实会把伪装成功响应转成 `RiskControl` 而不是解成空数据。
+    ///
+    /// 风控检测自身的边界用例（误报防护 / 非 JSON / 计数器）见
+    /// `transport::response` 的同名测试组——检测逻辑只有一份，放在它自己的模块
+    /// 里测才不会随着调用点增减而漏。
     #[test]
-    fn disguised_risk_control_response_is_rejected_before_decoding() {
-        let err = reject_risk_control_voucher(
+    fn disguised_risk_control_response_becomes_risk_control_error() {
+        let err = decode_bpi_payload_response::<Payload>(
             "unit",
             &response(
                 br#"{ "code": 0, "message": "0",
@@ -350,29 +317,25 @@ mod tests {
         );
     }
 
-    /// 误报防护：正常成功响应必须原样放行。检测多解析一次 JSON，若这里放宽，
-    /// 就会把正常业务数据判成风控。
+    /// 同样要盖住"可选 payload"路径——它历史上是另一条 `send_bpi_*`，最容易在
+    /// 只改主路径时被漏掉。
     #[test]
-    fn normal_success_responses_pass_risk_control_gate() {
-        for body in [
-            &br#"{ "code": 0, "data": { "value": 42 } }"#[..],
-            &br#"{ "code": 0, "data": null }"#[..],
-            &br#"{ "code": 0, "data": { "v_voucher": "" } }"#[..],
-            &br#"{ "code": 0, "message": "0" }"#[..],
-        ] {
-            assert!(
-                reject_risk_control_voucher("unit", &response(body)).is_ok(),
-                "{} 应放行",
-                String::from_utf8_lossy(body)
-            );
-        }
+    fn disguised_risk_control_response_becomes_risk_control_error_on_optional_path() {
+        let err = decode_bpi_optional_payload_response::<Payload>(
+            "unit",
+            &response(br#"{ "code": 0, "data": { "v_voucher": "voucher-abc" } }"#),
+        )
+        .unwrap_err();
+
+        assert!(err.is_risk_control());
+        assert_eq!(err.v_voucher(), Some("voucher-abc"));
     }
 
-    /// 业务错误响应带 v_voucher 时也应被识别为风控——真实抓包里 -352 就常与
-    /// v_voucher 同时出现。
+    /// `code != 0` 且带凭证时，必须保住凭证——否则 `code != 0` 不再解析 `data`
+    /// 的解码策略会把恢复凭据一并丢掉，客户端就再也走不了 gaia 换票链。
     #[test]
-    fn error_response_with_voucher_is_also_flagged_as_risk_control() {
-        let err = reject_risk_control_voucher(
+    fn risk_voucher_survives_error_code_short_circuit() {
+        let err = decode_bpi_payload_response::<Payload>(
             "unit",
             &response(
                 br#"{ "code": -352, "message": "risk control",
@@ -383,31 +346,6 @@ mod tests {
 
         assert!(err.is_risk_control());
         assert_eq!(err.v_voucher(), Some("voucher-xyz"));
-    }
-
-    /// 非 JSON 响应（图片/HTML 错误页）不能因为解析失败而误判成风控。
-    #[test]
-    fn non_json_response_is_not_flagged_as_risk_control() {
-        assert!(
-            reject_risk_control_voucher("unit", &response(b"<html>404</html>")).is_ok(),
-            "非 JSON 响应不应被判为风控"
-        );
-    }
-
-    #[test]
-    fn voucher_hit_counter_increases_only_on_detection() {
-        let before = risk_control_voucher_hits();
-
-        assert!(
-            reject_risk_control_voucher("unit", &response(br#"{ "code": 0, "data": {} }"#)).is_ok()
-        );
-        assert_eq!(risk_control_voucher_hits(), before, "正常响应不应计数");
-
-        let _ = reject_risk_control_voucher(
-            "unit",
-            &response(br#"{ "code": 0, "data": { "v_voucher": "v" } }"#),
-        );
-        assert_eq!(risk_control_voucher_hits(), before + 1, "检出风控应计数");
     }
 
     fn response(body: &'static [u8]) -> TransportResponse {

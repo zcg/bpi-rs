@@ -1,3 +1,4 @@
+use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -51,6 +52,8 @@ use crate::search::SearchClient;
 use crate::session::Account;
 use crate::session::cookie::{format_cookie_pairs, parse_cookie_header as parse_cookie_pairs};
 use crate::sign::wbi::WbiKeyCache;
+#[cfg(feature = "sponsorblock")]
+use crate::sponsorblock::SponsorBlockClient;
 #[cfg(feature = "user")]
 use crate::user::UserClient;
 #[cfg(feature = "video")]
@@ -82,7 +85,6 @@ const AUTH_COOKIE_NAMES: &[&str] = &[
 ];
 
 /// 在构造前配置 [`BpiClient`]。
-#[derive(Debug)]
 pub struct BpiClientBuilder {
     timeout: Duration,
     connect_timeout: Duration,
@@ -94,6 +96,20 @@ pub struct BpiClientBuilder {
     cookie: Option<String>,
     account: Option<Account>,
     reqwest_client: Option<Client>,
+}
+
+impl fmt::Debug for BpiClientBuilder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BpiClientBuilder")
+            .field("timeout", &self.timeout)
+            .field("connect_timeout", &self.connect_timeout)
+            .field("no_proxy", &self.no_proxy)
+            .field("proxy_count", &self.proxies.len())
+            .field("has_cookie", &self.cookie.is_some())
+            .field("has_account", &self.account.is_some())
+            .field("has_custom_reqwest_client", &self.reqwest_client.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for BpiClientBuilder {
@@ -291,6 +307,10 @@ pub struct BpiClient {
     /// 关闭自动内容解码的 client（弹幕 XML 等需要原始字节的接口）。
     /// 与主 client 分离是因为内容解码是 client 级配置，无法按请求覆盖；
     /// 共享同一个 cookie jar，登录态一致。
+    // danmaku feature 关闭时无人使用（如 --no-default-features 构建），但保留字段
+    // 比在构造路径上散落 cfg 更不容易出错：关掉 feature 时省下的只是一个
+    // 空连接池 client。
+    #[cfg_attr(not(feature = "danmaku"), allow(dead_code))]
     raw_client: Client,
     jar: Arc<reqwest::cookie::Jar>,
     account: Mutex<Option<Account>>,
@@ -307,6 +327,26 @@ pub struct BpiClient {
     /// `x-bili-gaia-vtoken` cookie，搜索请求额外带 `gaia_vtoken` 参数。
     gaia_vtoken: Mutex<Option<String>>,
     wbi_key_cache: WbiKeyCache,
+}
+
+impl fmt::Debug for BpiClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let has_account = self
+            .account
+            .try_lock()
+            .ok()
+            .map(|account| account.is_some());
+        let has_cookie_header = self
+            .cookie_header
+            .try_lock()
+            .ok()
+            .map(|cookie| cookie.is_some());
+
+        f.debug_struct("BpiClient")
+            .field("has_account", &has_account)
+            .field("has_cookie_header", &has_cookie_header)
+            .finish_non_exhaustive()
+    }
 }
 
 impl BpiClient {
@@ -729,6 +769,15 @@ impl BpiClient {
         SearchClient::new(self)
     }
 
+    /// 创建 SponsorBlock 第三方客户端。
+    ///
+    /// 与其它领域客户端不同，它不使用 B 站请求头与 cookie，可通过
+    /// [`SponsorBlockClient::with_server`] 换服务端。
+    #[cfg(feature = "sponsorblock")]
+    pub fn sponsor_block(&self) -> SponsorBlockClient<'_> {
+        SponsorBlockClient::new(self)
+    }
+
     /// 创建 video 领域客户端。
     #[cfg(feature = "video")]
     pub fn video(&self) -> VideoClient<'_> {
@@ -839,6 +888,51 @@ mod tests {
             second.cookie_header_for_test()
         );
         Ok(())
+    }
+
+    #[test]
+    fn client_debug_does_not_expose_cookie_credentials() -> Result<(), BpiError> {
+        let client = BpiClient::builder()
+            .cookie(
+                "DedeUserID=42; SESSDATA=secret-session; bili_jct=secret-csrf; buvid3=secret-buvid",
+            )
+            .build()?;
+
+        let debug = format!("{client:?}");
+
+        assert!(debug.contains("BpiClient"));
+        assert!(debug.contains("has_account: Some(true)"));
+        assert!(debug.contains("has_cookie_header: Some(true)"));
+        assert!(!debug.contains("secret-session"));
+        assert!(!debug.contains("secret-csrf"));
+        assert!(!debug.contains("secret-buvid"));
+        Ok(())
+    }
+
+    #[test]
+    fn builder_debug_does_not_expose_cookie_credentials() {
+        let builder = BpiClient::builder()
+            .cookie(
+                "DedeUserID=42; SESSDATA=secret-session; bili_jct=secret-csrf; buvid3=secret-buvid",
+            )
+            .account(Account::new(
+                "42".to_string(),
+                "account-session".to_string(),
+                "account-csrf".to_string(),
+                "account-buvid".to_string(),
+            ));
+
+        let debug = format!("{builder:?}");
+
+        assert!(debug.contains("BpiClientBuilder"));
+        assert!(debug.contains("has_cookie: true"));
+        assert!(debug.contains("has_account: true"));
+        assert!(!debug.contains("secret-session"));
+        assert!(!debug.contains("secret-csrf"));
+        assert!(!debug.contains("secret-buvid"));
+        assert!(!debug.contains("account-session"));
+        assert!(!debug.contains("account-csrf"));
+        assert!(!debug.contains("account-buvid"));
     }
 
     #[test]

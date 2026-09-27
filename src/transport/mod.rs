@@ -6,5 +6,5 @@ pub use request::{RequestMetadata, sanitize_header_for_logging, sanitize_url_for
 pub use reqwest::ReqwestTransport;
 pub use response::{
     ResponseMetadata, TransportEnvelope, TransportOptionalPayload, TransportPayload,
-    TransportResponse,
+    TransportResponse, risk_control_voucher_hits,
 };

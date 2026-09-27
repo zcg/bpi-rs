@@ -35,3 +35,6 @@ src/doc
 
 account.toml
 .ace-tool/
+
+# Local multi-session work notes
+/flightdeck/

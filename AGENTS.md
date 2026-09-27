@@ -2,7 +2,7 @@
 
 ## 项目概览
 
-`bpi-rs` 是面向 Rust 的 Bilibili API SDK，基于 `reqwest` 和 `tokio`。crate 使用 Rust 2024 edition，`rust-version = "1.85"`。
+`bpi-rs` 是面向 Rust 的 Bilibili API SDK，基于 `reqwest` 和 `tokio`。crate 使用 Rust 2024 edition，`rust-version = "1.88"`。
 
 公共入口主要是：
 
@@ -104,3 +104,4 @@ Windows/PowerShell 文档中的环境变量写法是 `$env:BPI_PROBE = "1"`；�
 - 新接口优先挂到对应模块客户端，使用类型化参数，成功响应优先直接返回业务 payload。只有文档或真实响应证明字段可能缺失/为 `null` 时才使用 `Option<T>`。
 - 给契约声明新的 `rust_model` 后，同步把模型加入 `src/probe/model.rs` 注册表，否则契约测试不能发现该模型字段类型漂移。
 - `.githooks/pre-commit` 执行 `task pre_commit`。
+- 跨会话、需要多次 agent 续做的长任务，用 `flightdeck/` 下的可见 Markdown 工作台记录进度；该目录已在 `.gitignore` 中（本地私有，不提交）。
