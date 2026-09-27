@@ -6,7 +6,6 @@ use reqwest::header::{COOKIE, HeaderValue, ORIGIN, REFERER, USER_AGENT};
 use reqwest::{Client, RequestBuilder, Url};
 use serde::Deserialize;
 
-use crate::{ApiEnvelope, BpiError};
 #[cfg(feature = "activity")]
 use crate::activity::ActivityClient;
 #[cfg(feature = "article")]
@@ -64,6 +63,7 @@ use crate::vip::VipClient;
 use crate::wallet::WalletClient;
 #[cfg(feature = "web_widget")]
 use crate::web_widget::WebWidgetClient;
+use crate::{ApiEnvelope, BpiError};
 
 const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
     AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -174,6 +174,52 @@ impl BpiClientBuilder {
         self
     }
 
+    /// 构建一个 reqwest client（连接池 / 超时 / 代理 / cookie jar 统一配置）。
+    ///
+    /// `raw` = 关闭自动内容解码：弹幕 XML 接口需要原始（仍被 deflate 压缩的）
+    /// 字节，开了自动解码就只剩文本、无法再走 danmaku 模块的自解压路径。
+    /// 其余配置（超时、代理、cookie）与主 client 完全一致。
+    ///
+    /// 取显式参数而非 `&self`：`build()` 执行到此处时 `self.cookie` 与
+    /// `self.account` 已被 move 走，不能再整体借用 `self`。
+    fn build_client(
+        timeout: Duration,
+        connect_timeout: Duration,
+        no_proxy: bool,
+        proxies: &[reqwest::Proxy],
+        jar: &Arc<reqwest::cookie::Jar>,
+        raw: bool,
+    ) -> Result<Client, BpiError> {
+        let mut builder = Client::builder()
+            .timeout(timeout)
+            .connect_timeout(connect_timeout)
+            // 连接池：保留空闲连接供后续请求复用。此前是 `pool_max_idle_per_host(0)`
+            // ——即每请求新建 TCP+TLS 握手。B 站 API 集中在少数 host（api /
+            // comment / app），握手开销在首页多列并发加载、无限滚动续拉这类
+            // 高频请求场景下累积成可感知延迟，弱网下更明显。
+            // idle 90s：略短于服务端常见 keep-alive 时限，降低拿到已被对端
+            // 单向关闭的半开连接的概率（真复用失败 reqwest 会自动重连兜底）。
+            .pool_max_idle_per_host(8)
+            .pool_idle_timeout(Duration::from_secs(90))
+            .cookie_provider(jar.clone());
+
+        if raw {
+            builder = builder.no_gzip().no_brotli().no_deflate();
+        } else {
+            builder = builder.gzip(true).deflate(true).brotli(true);
+        }
+
+        if no_proxy {
+            builder = builder.no_proxy();
+        }
+
+        for proxy in proxies {
+            builder = builder.proxy(proxy.clone());
+        }
+
+        Ok(builder.build()?)
+    }
+
     /// 构建客户端，不读取文件、不初始化全局日志，也不使用共享状态。
     pub fn build(self) -> Result<BpiClient, BpiError> {
         let jar = Arc::new(reqwest::cookie::Jar::default());
@@ -199,32 +245,33 @@ impl BpiClientBuilder {
             account = Some(configured_account);
         }
 
-        let client = match self.reqwest_client {
-            Some(client) => client,
-            None => {
-                let mut builder = Client::builder()
-                    .timeout(self.timeout)
-                    .connect_timeout(self.connect_timeout)
-                    .gzip(true)
-                    .deflate(true)
-                    .brotli(true)
-                    .cookie_provider(jar.clone())
-                    .pool_max_idle_per_host(0);
-
-                if self.no_proxy {
-                    builder = builder.no_proxy();
-                }
-
-                for proxy in self.proxies {
-                    builder = builder.proxy(proxy);
-                }
-
-                builder.build()?
-            }
+        let client = match &self.reqwest_client {
+            Some(client) => client.clone(),
+            None => Self::build_client(
+                self.timeout,
+                self.connect_timeout,
+                self.no_proxy,
+                &self.proxies,
+                &jar,
+                false,
+            )?,
         };
+        // 未解码 client（弹幕 XML 专用）：与主 client 同配置，仅关闭自动解压。
+        // 提前构建而非惰性：Client 构造本身很轻（连接池为空，TLS 后端全局
+        // 共享），换来 `get_without_response_dedocing` 不再每次调用新建
+        // client（此前每拉一次弹幕就重建一次 client + 丢弃整个连接池）。
+        let raw_client = Self::build_client(
+            self.timeout,
+            self.connect_timeout,
+            self.no_proxy,
+            &self.proxies,
+            &jar,
+            true,
+        )?;
 
         Ok(BpiClient {
             client,
+            raw_client,
             jar,
             account: Mutex::new(account),
             user_agent: validate_header("user_agent", &self.user_agent)?,
@@ -241,6 +288,10 @@ impl BpiClientBuilder {
 /// Bilibili API 客户端。
 pub struct BpiClient {
     client: Client,
+    /// 关闭自动内容解码的 client（弹幕 XML 等需要原始字节的接口）。
+    /// 与主 client 分离是因为内容解码是 client 级配置，无法按请求覆盖；
+    /// 共享同一个 cookie jar，登录态一致。
+    raw_client: Client,
     jar: Arc<reqwest::cookie::Jar>,
     account: Mutex<Option<Account>>,
     user_agent: HeaderValue,
@@ -332,18 +383,12 @@ impl BpiClient {
     /// `gaia_vtoken` 参数，重放原请求即恢复。令牌与设备环境绑定，不随
     /// [`BpiClient::clear_account`] 清除。
     pub fn set_gaia_vtoken(&self, token: impl Into<String>) {
-        *self
-            .gaia_vtoken
-            .lock()
-            .expect("gaia vtoken mutex poisoned") = Some(token.into());
+        *self.gaia_vtoken.lock().expect("gaia vtoken mutex poisoned") = Some(token.into());
     }
 
     /// 清除 Gaia 风控验证令牌。
     pub fn clear_gaia_vtoken(&self) {
-        *self
-            .gaia_vtoken
-            .lock()
-            .expect("gaia vtoken mutex poisoned") = None;
+        *self.gaia_vtoken.lock().expect("gaia vtoken mutex poisoned") = None;
     }
 
     pub(crate) fn gaia_vtoken_value(&self) -> Option<String> {
@@ -426,7 +471,11 @@ impl BpiClient {
             return false;
         };
         let pairs = parse_cookie_pairs(cookies.to_str().unwrap_or("")).unwrap_or_default();
-        let has = |name: &str| pairs.iter().any(|(k, v)| k.as_str() == name && !v.is_empty());
+        let has = |name: &str| {
+            pairs
+                .iter()
+                .any(|(k, v)| k.as_str() == name && !v.is_empty())
+        };
         has("buvid3") && has("buvid4")
     }
 
@@ -454,16 +503,9 @@ impl BpiClient {
         &self,
         url: &str,
     ) -> Result<RequestBuilder, BpiError> {
-        let client = Client::builder()
-            .no_gzip()
-            .no_brotli()
-            .no_deflate()
-            .no_proxy()
-            .cookie_provider(self.jar.clone())
-            .pool_max_idle_per_host(0)
-            .build()?;
-
-        Ok(self.apply_default_headers(url, client.get(url)))
+        // 复用常驻的 raw_client：此前每次调用新建 client，等于每次拉弹幕
+        // 都重建一遍连接池并丢弃，握手的 CPU 与延迟全部白付。
+        Ok(self.apply_default_headers(url, self.raw_client.get(url)))
     }
 
     /// 使用此客户端默认的 Bilibili 请求头创建 POST 请求。
@@ -524,9 +566,10 @@ impl BpiClient {
         let url = Url::parse(BILIBILI_URL).expect("static Bilibili URL is valid");
         let cookies = self.jar.cookies(&url)?;
         let pairs = parse_cookie_pairs(cookies.to_str().ok()?);
-        pairs.ok()?.into_iter().find_map(|(k, v)| {
-            (k.as_str() == "buvid3" && !v.is_empty()).then_some(v)
-        })
+        pairs
+            .ok()?
+            .into_iter()
+            .find_map(|(k, v)| (k.as_str() == "buvid3" && !v.is_empty()).then_some(v))
     }
 
     pub(crate) fn wbi_key_cache(&self) -> &WbiKeyCache {

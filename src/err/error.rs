@@ -49,17 +49,77 @@ impl fmt::Debug for ResponseDecodeError {
 
 impl fmt::Display for ResponseDecodeError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // 按脱敏契约只报分类/行列号；原始响应已由 `new` 转存
-        // %TEMP%\bili-rs-last-decode-fail.json 供离线比对（serde 底层原因
-        // 可能内嵌响应片段，不能进错误字符串）。
+        // 按脱敏契约只报分类/行列号 + **可安全入日志的原因**；原始响应已由
+        // `new` 转存 %TEMP%\bili-rs-last-decode-fail.json 供离线比对。
+        //
+        // 原因（如 `missing field \`is_lock\``）对定位协议漂移是必需的：旧版只
+        // 打分类/行列号，一个字段定义错误会退化成无法行动的
+        // `failed to decode response (Data) at line 1 column 689`。
         write!(
             formatter,
-            "failed to decode response ({:?}) at line {} column {}",
+            "failed to decode response ({:?}: {}) at line {} column {}",
             self.source.classify(),
+            safe_decode_reason(&self.source),
             self.source.line(),
             self.source.column()
         )
     }
+}
+
+/// 从 [`serde_json::Error`] 提取**可安全写入日志**的原因摘要。
+///
+/// serde 的 `Data` 类错误会带上字段名（`missing field \`is_lock\``）或类型名
+/// （`invalid type: null, expected a sequence`）——这些正是定位协议漂移所需的
+/// 信息，且不含响应内容。但 `invalid type: string "…", expected u8` 这种会
+/// **内嵌响应值**，所以这里截掉行列号尾巴，并把所有双引号字面量替换成
+/// `<redacted>`。反引号包裹的字段名/类型名按 serde 约定保留。
+pub(crate) fn safe_decode_reason(error: &serde_json::Error) -> String {
+    let text = error.to_string();
+    let head = text.split(" at line ").next().unwrap_or(&text).to_string();
+
+    redact_string_literals(&head)
+}
+
+/// 把所有 `"…"` 字面量（含转义）替换成 `"<redacted>"`。
+fn redact_string_literals(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+
+    while let Some(start) = rest.find('"') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match find_closing_quote(after) {
+            Some(end) => {
+                out.push_str("\"<redacted>\"");
+                rest = &after[end + 1..];
+            }
+            None => {
+                // 引号未闭合：剩余部分整体不再回显
+                return out;
+            }
+        }
+    }
+
+    out.push_str(rest);
+    out
+}
+
+/// 返回 `s` 中第一个未被 `\` 转义的 `"` 的**字节**下标。
+///
+/// 只对 ASCII `"` / `\` 做判断，因此返回值总是字符边界。
+fn find_closing_quote(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let mut i = 0;
+
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'"' => return Some(i),
+            _ => i += 1,
+        }
+    }
+
+    None
 }
 
 impl std::error::Error for ResponseDecodeError {
@@ -81,8 +141,68 @@ pub enum ErrorCategory {
     Business,
     /// 网络类错误
     Network,
+    /// **风控判定**：服务端对本客户端下了风控结论（-352/-412/-799/85008/87008）。
+    ///
+    /// 独立成类而不是塞进 `Request`/`Business`，是为了让宿主能只针对这一类
+    /// 做恢复动作（退避重试 / 补设备指纹 / gaia 人机验证），而不误伤真正的
+    /// 业务失败——例如 `87008` 与 `code=0` 的"稿件不可见"在业务上都叫"失败"，
+    /// 但只有前者值得弹验证、重放请求。
+    RiskControl,
     /// 未知错误
     Unknown,
+}
+
+impl ErrorCategory {
+    /// 该分类是否为风控判定。
+    ///
+    /// 风控码（-352/-412/-799/85008/87008）在映射表里归入本分类，因此这里
+    /// 是"按分类判定"而非"按码判定"——码表扩充时不必再回来改 `is_risk_control`。
+    pub fn is_risk_control(&self) -> bool {
+        matches!(self, ErrorCategory::RiskControl)
+    }
+}
+
+/// 宿主遇到风控时**建议采取的恢复动作**。
+///
+/// 存在的意义是把"识别"和"处置"分开：`is_risk_control()` 只回答是不是风控，
+/// 而同一个风控码在不同客户端上该做的事完全不同——限流该退避重试，IP 被拦
+/// 客户端侧根本修不了。让调用方自己判码，等于把这个知识在每个宿主里重写一遍
+/// （且必然漏码）。本枚举由 [`BpiError::risk_recovery`] 依据风控形态给出。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum RiskRecovery {
+    /// 退避后重放原请求即可，**不需要打扰用户**。
+    ///
+    /// 对应限流族（-799 / 85008 / 87008）：请求过于频繁或账号行为被判定异常，
+    /// 服务端没有下发任何凭证。这类码的正解是"等一会儿再试"，弹窗是错的。
+    BackoffAndRetry,
+
+    /// 重建设备指纹（补 buvid3/buvid4、重新取 WBI key）后重放。
+    ///
+    /// 对应 -352：绝大多数情况是游客态缺 buvid 或 WBI key 过期，属可自愈问题。
+    RefreshFingerprint,
+
+    /// 走 gaia vGate 换票：注册 → 宿主完成人机验证 → 注入 `gaia_vtoken` → 重放。
+    ///
+    /// 对应带 `v_voucher` 的伪装成功响应。这是唯一能拿到恢复凭证的形态，
+    /// 也因此是唯一**必须**由用户参与的恢复路径。
+    GaiaChallenge,
+
+    /// 客户端侧无自动恢复手段，只能提示用户（换网络 / 稍后再试）。
+    ///
+    /// 对应 -412 / HTTP 412：服务端按 IP 判定拦截，客户端换指纹、换 token 都无效。
+    ManualOnly,
+}
+
+impl RiskRecovery {
+    /// 该动作是否需要用户交互（宿主据此决定要不要弹窗）。
+    pub fn requires_user(&self) -> bool {
+        matches!(self, RiskRecovery::GaiaChallenge)
+    }
+
+    /// 该动作是否值得重放原请求（`ManualOnly` 重放无意义）。
+    pub fn is_replayable(&self) -> bool {
+        !matches!(self, RiskRecovery::ManualOnly)
+    }
 }
 
 #[derive(Debug, Error, Serialize)]
@@ -111,7 +231,15 @@ pub enum BpiError {
     Parse { message: String },
 
     /// 响应解码失败。
-    #[error("failed to decode response: {source}")]
+    ///
+    /// 原因经 [`safe_decode_reason`] 脱敏：保留字段名/类型名等定位信息，
+    /// 抹掉可能内嵌响应值的字符串字面量。
+    #[error(
+        "failed to decode response: {} at line {} column {}",
+        safe_decode_reason(.source),
+        .source.line(),
+        .source.column()
+    )]
     Decode {
         #[serde(skip)]
         source: serde_json::Error,
@@ -293,7 +421,7 @@ impl BpiError {
             BpiError::Authentication { .. } => ErrorCategory::Auth,
             BpiError::Auth { .. } => ErrorCategory::Auth,
             BpiError::MissingData => ErrorCategory::Request,
-            BpiError::RiskControl { .. } => ErrorCategory::Business,
+            BpiError::RiskControl { .. } => ErrorCategory::RiskControl,
             BpiError::UnsupportedResponse { .. } => ErrorCategory::Request,
         }
     }
@@ -359,10 +487,21 @@ impl BpiError {
         matches!(self.code(), Some(-106) | Some(-650))
     }
 
-    /// 判断是否为风控拦截
+    /// 判断是否为风控拦截。
+    ///
+    /// 覆盖两类来源：
+    /// 1. **显式凭证**——`code=0` 但 `data.v_voucher` 非空的伪装成功响应
+    ///    （见 [`BpiError::RiskControl`]），这是唯一能拿到恢复凭证的形态；
+    /// 2. **业务码**——服务端直接判定失败。`-352` 指纹/签名不合规、`-412` IP 被拦、
+    ///    `-799`/`85008`/`87008` 限流或账号行为异常。
+    ///
+    /// 判定只看"是不是风控"，**不看能不能自动恢复**——后者由
+    /// [`BpiError::risk_recovery`] 给出建议动作。
     pub fn is_risk_control(&self) -> bool {
         matches!(self, BpiError::RiskControl { .. })
-            || matches!(self.code(), Some(-352) | Some(-412))
+            || self.category().is_risk_control()
+            // HTTP 412 由 transport 层产生，没有业务码、分类是 Network，必须
+            // 单独判——否则风控在最常见的"网关直接 412"形态上会漏判。
             || matches!(self.http_status(), Some(412))
     }
 
@@ -385,6 +524,33 @@ impl BpiError {
             Some("business_error")
         } else {
             None
+        }
+    }
+
+    /// 建议的恢复动作。
+    ///
+    /// [`BpiError::is_risk_control`] 回答"是不是风控"，本方法回答"该做什么"——
+    /// 这是宿主选择**是否打扰用户**的依据。把两者分开，是为了让"静默重试能救"
+    /// 和"必须人来点一下"成为可判定的两条路，而不是都退化成"弹窗"。
+    pub fn risk_recovery(&self) -> Option<RiskRecovery> {
+        // 带 v_voucher 的伪装成功响应：唯一能走完整 gaia 换票链的形态。
+        if let BpiError::RiskControl { .. } = self {
+            return Some(RiskRecovery::GaiaChallenge);
+        }
+        if !self.is_risk_control() {
+            return None;
+        }
+        match self.code() {
+            // 限流类：退避后重放即可，不该打扰用户。
+            Some(-799) | Some(85008) | Some(87008) => Some(RiskRecovery::BackoffAndRetry),
+            // 指纹类：多数情况是 buvid/UA 缺失或 WBI key 过期，重建后重放。
+            Some(-352) => Some(RiskRecovery::RefreshFingerprint),
+            // IP 被拦：换网络才有用，客户端侧无可自动修复的手段。
+            Some(-412) => Some(RiskRecovery::ManualOnly),
+            // 无业务码的风控只剩 HTTP 412（网关层拦截）。
+            None if self.http_status() == Some(412) => Some(RiskRecovery::ManualOnly),
+            // 码表未收录的风控码：退避重试是成本最低的尝试。
+            _ => Some(RiskRecovery::BackoffAndRetry),
         }
     }
 }
@@ -421,14 +587,101 @@ mod tests {
         assert!(BpiError::http(412).is_risk_control());
     }
 
+    /// 限流族（87008/85008/-799）此前不在错误码表里，`is_risk_control()` 认不出，
+    /// 而它们恰恰是客户端实际最常撞到的风控形态——漏判等于"被限流了却在提示
+    /// 用户重试"，方向完全错。
+    #[test]
+    fn is_risk_control_recognizes_rate_limit_codes() {
+        for code in [-799, 85008, 87008] {
+            let err = BpiError::from_code(code);
+            assert!(err.is_risk_control(), "code {code} 应判为风控");
+            assert_eq!(err.semantic_error(), Some("risk_control"), "code {code}");
+        }
+    }
+
+    #[test]
+    fn non_risk_business_errors_are_not_classified_as_risk_control() {
+        // 「稿件不可见」这类真实业务失败绝不能被卷进风控恢复流程：重放它没有意义，
+        // 弹验证更会误导用户。
+        for code in [-404, -403, -101, -650] {
+            assert!(
+                !BpiError::from_code(code).is_risk_control(),
+                "code {code} 不应判为风控"
+            );
+            assert_eq!(BpiError::from_code(code).risk_recovery(), None);
+        }
+    }
+
     #[test]
     fn risk_control_error_exposes_v_voucher() {
         let err = BpiError::risk_control("voucher-abc");
 
         assert!(err.is_risk_control());
         assert_eq!(err.semantic_error(), Some("risk_control"));
-        assert_eq!(err.category(), ErrorCategory::Business);
+        assert_eq!(err.category(), ErrorCategory::RiskControl);
         assert_eq!(err.v_voucher(), Some("voucher-abc"));
+    }
+
+    /// 分级的意义就在这里：限流绝不能弹窗（用户什么都做不了），只有带凭证的
+    /// 伪装成功才值得让用户参与。
+    #[test]
+    fn risk_recovery_suggests_backoff_for_rate_limits_without_user_interaction() {
+        for code in [-799, 85008, 87008] {
+            let recovery = BpiError::from_code(code).risk_recovery();
+            assert_eq!(recovery, Some(RiskRecovery::BackoffAndRetry), "code {code}");
+            assert!(!recovery.unwrap().requires_user(), "code {code} 不该弹窗");
+            assert!(recovery.unwrap().is_replayable(), "code {code} 应可重放");
+        }
+    }
+
+    #[test]
+    fn risk_recovery_suggests_fingerprint_refresh_for_352() {
+        let recovery = BpiError::from_code(-352).risk_recovery();
+
+        assert_eq!(recovery, Some(RiskRecovery::RefreshFingerprint));
+        assert!(!recovery.unwrap().requires_user());
+    }
+
+    /// -412 是服务端按 IP 判定拦截：换 buvid、换 token 都是白费力气，重放只会
+    /// 加深风控标记，必须明确告诉客户端"这条路走不通"。
+    #[test]
+    fn risk_recovery_marks_ip_blocks_as_manual_only() {
+        for err in [BpiError::from_code(-412), BpiError::http(412)] {
+            let recovery = err.risk_recovery();
+            assert_eq!(recovery, Some(RiskRecovery::ManualOnly));
+            assert!(!recovery.unwrap().is_replayable());
+        }
+    }
+
+    #[test]
+    fn risk_recovery_routes_voucher_errors_to_gaia_challenge() {
+        let recovery = BpiError::risk_control("voucher-abc").risk_recovery();
+
+        assert_eq!(recovery, Some(RiskRecovery::GaiaChallenge));
+        assert!(recovery.unwrap().requires_user());
+        assert!(recovery.unwrap().is_replayable());
+    }
+
+    #[test]
+    fn risk_recovery_is_absent_for_non_risk_errors() {
+        assert_eq!(BpiError::from_code(0).risk_recovery(), None);
+        assert_eq!(BpiError::network("offline").risk_recovery(), None);
+        assert_eq!(BpiError::http(500).risk_recovery(), None);
+    }
+
+    #[test]
+    fn error_category_identifies_risk_control_codes() {
+        assert!(ErrorCategory::RiskControl.is_risk_control());
+        for category in [
+            ErrorCategory::Auth,
+            ErrorCategory::Request,
+            ErrorCategory::Server,
+            ErrorCategory::Business,
+            ErrorCategory::Network,
+            ErrorCategory::Unknown,
+        ] {
+            assert!(!category.is_risk_control(), "{category:?} 不该是风控");
+        }
     }
 
     #[test]
@@ -463,6 +716,56 @@ mod tests {
         let err = response_decode_error();
 
         assert!(!err.to_string().contains("private-response-marker"));
+    }
+
+    #[test]
+    fn response_decode_display_keeps_reason_while_redacting_value() {
+        let text = response_decode_error().to_string();
+
+        // 值被抹掉，但"错在哪一类"必须留下——旧版只打分类/行列号，
+        // 一个字段定义错误会退化成无法行动的裸 decode error。
+        assert!(!text.contains("private-response-marker"), "{text}");
+        assert!(
+            text.contains(r#"invalid type: string "<redacted>""#),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn safe_decode_reason_keeps_field_name_for_missing_field() {
+        #[derive(Debug, serde::Deserialize)]
+        struct Probe {
+            #[allow(dead_code)]
+            lan: String,
+            #[allow(dead_code)]
+            is_lock: bool,
+        }
+
+        let error = serde_json::from_slice::<Probe>(br#"{"lan":"zh-CN"}"#).unwrap_err();
+        let reason = safe_decode_reason(&error);
+
+        // 字段名是定位协议漂移的唯一线索，必须保留（dmView 的教训）
+        assert!(reason.contains("missing field `is_lock`"), "{reason}");
+        // 行列号由 Display 单独输出，原因里不重复
+        assert!(!reason.contains("at line"), "{reason}");
+    }
+
+    #[test]
+    fn redact_string_literals_handles_escapes_and_unterminated_quotes() {
+        assert_eq!(
+            redact_string_literals(r#"invalid type: string "a\"b", expected u8"#),
+            r#"invalid type: string "<redacted>", expected u8"#
+        );
+        // 未闭合引号：后续内容整体不回显，避免半截值泄露
+        assert_eq!(
+            redact_string_literals(r#"invalid type: string "leak"#),
+            "invalid type: string "
+        );
+        // 无反引号包裹的字段名不受影响
+        assert_eq!(
+            redact_string_literals("missing field `is_lock`"),
+            "missing field `is_lock`"
+        );
     }
 
     #[test]

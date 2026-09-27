@@ -31,7 +31,10 @@ pub struct Danmaku {
     pub content: String, // 弹幕内容
 
     #[serde(rename = "@p")]
-    pub p_value: String, // 原始的 p 属性字符串
+    // 原始的 p 属性字符串。**解析后即被清空**（见 `parse_p`）：它是
+    // `meta` 各字段的无损源头，解析完就只剩冗余——热门视频弹幕池可达数万
+    // 条，每条多留一份 40~80B 的整串是纯浪费。保留字段仅为反序列化所需。
+    pub p_value: String,
 
     #[serde(skip_serializing)]
     pub meta: Option<DanmakuMeta>,
@@ -66,6 +69,10 @@ impl Danmaku {
             dmid,
             block_level,
         });
+        // p 属性已完整落到 meta，原始串不再有价值——直接换成一个新的空
+        // String，让旧 buffer 被 drop 真正归还（只 clear() 会保留 capacity，
+        // 等于内存一点没省）。
+        self.p_value = String::new();
         Ok(())
     }
 }

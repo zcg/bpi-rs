@@ -59,6 +59,9 @@ pub struct ArticleViewData {
     pub mtime: i64,
     /// opus信息 当type字段为3时存在, 包含了更加详细的富文本信息
     pub opus: Option<ArticleOpus>,
+    /// 顶层富文本操作序列（少数响应在 `data.ops` 直接给，与 `opus.ops` 同形）
+    #[serde(default)]
+    pub ops: Option<Vec<OpusOperation>>,
     /// 原始图片URL
     pub origin_image_urls: Vec<String>,
     /// 原始模板ID?
@@ -159,7 +162,15 @@ pub struct ArticleTag {
 /// 专栏Opus信息（富文本内容）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArticleOpus {
-    /// 以JSON呈现的文本内容
+    /// 正文段落树：真实接口在这里给 `{"paragraphs": [...]}`。
+    ///
+    /// 保留为原始 JSON 而不是再定义一层模型：段落节点的形状（`para_type` /
+    /// `text.nodes[].word` / `pic.pics[]` …）随接口版本演进，落成强类型结构
+    /// 只会再次落后于接口（本字段此前只有 `ops`，与真实响应对不上——已按
+    /// `/x/article/view?id=2` 的实际返回修正）。使用方按需解析。
+    #[serde(default)]
+    pub content: Option<serde_json::Value>,
+    /// 以JSON呈现的文本内容（`opus.ops`，部分响应里存在）
     #[serde(default)]
     pub ops: Vec<OpusOperation>,
 }
@@ -167,7 +178,8 @@ pub struct ArticleOpus {
 /// Opus操作
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpusOperation {
-    /// 属性
+    /// 属性。接口实际字段名是 **`attributes`**（复数），`attribute` 作为兼容别名保留。
+    #[serde(default, alias = "attributes")]
     pub attribute: Option<OpusAttribute>,
     /// 插入内容
     pub insert: OpusInsert,

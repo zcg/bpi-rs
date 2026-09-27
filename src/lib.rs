@@ -103,7 +103,7 @@ mod testing;
 pub mod utils;
 
 pub use client::BpiClient;
-pub use err::error::BpiError;
+pub use err::error::{BpiError, ErrorCategory, RiskRecovery};
 pub use request::BilibiliRequest;
 pub use response::{ApiEnvelope, BpiResult};
 pub use session::{Account, AccountProfile};

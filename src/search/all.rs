@@ -347,7 +347,7 @@ impl<'a> SearchClient<'a> {
             .get(SEARCH_ALL_ENDPOINT)
             .with_bilibili_headers()
             .query(&signed_params)
-            .send_bpi_payload_gaia("search.all")
+            .send_bpi_payload("search.all")
             .await
     }
 

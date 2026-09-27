@@ -21,7 +21,8 @@ pub use emote::{
 };
 pub use fingerprint::{dm_img_query_pairs, gen_buvid_fp};
 pub use gaia::{
-    DynamicEntrance, GaiaActivateBuvidPayload, GaiaVgateRegisterParams, GaiaVgateValidateParams,
+    DynamicEntrance, GaiaActivateBuvidPayload, GaiaGeetestParams, GaiaVgateRegisterData,
+    GaiaVgateRegisterParams, GaiaVgateValidateData, GaiaVgateValidateParams,
 };
 pub use media::{
     BgmDetail, BgmIdParams, BgmRecommendList, BgmWishState, BgmWishUpdateParams, MatchInfo,

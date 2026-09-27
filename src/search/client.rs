@@ -176,7 +176,7 @@ impl<'a> SearchClient<'a> {
             .header("Origin", "https://search.bilibili.com")
             .header("Referer", referer)
             .query(&signed_params)
-            .send_bpi_payload_gaia(endpoint_label)
+            .send_bpi_payload(endpoint_label)
             .await
     }
 }

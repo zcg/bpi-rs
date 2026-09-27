@@ -632,6 +632,31 @@ impl UserUploadedVideosParams {
 mod tests {
     use super::*;
 
+    /// 断言 `pairs` 包含全部 (key, value) 固定键值对（含防风控固定键）。
+    /// 防风控的 `dm_img_str` / `dm_cover_img_str` 是随机指纹，见
+    /// [`assert_fingerprint_keys_present`]，不在此断言内的值。
+    fn assert_query_pairs_contain(pairs: &[(&str, String)], expected: &[(&str, &str)]) {
+        for (key, value) in expected {
+            assert!(
+                pairs
+                    .iter()
+                    .any(|(k, v)| *k == *key && v.as_str() == *value),
+                "query_pairs() 缺少期望键值对 ({key}, {value})，实际: {pairs:?}"
+            );
+        }
+    }
+
+    /// 断言防风控随机指纹键存在且非空。这两个键由
+    /// `crate::sign::random_base64` 随机生成，值不可预测，只能断言"键存在"。
+    fn assert_fingerprint_keys_present(pairs: &[(&str, String)]) {
+        for key in ["dm_img_str", "dm_cover_img_str"] {
+            assert!(
+                pairs.iter().any(|(k, v)| *k == key && !v.is_empty()),
+                "query_pairs() 缺少非空随机指纹键 {key}，实际: {pairs:?}"
+            );
+        }
+    }
+
     #[test]
     fn user_card_params_serializes_mid_query() -> Result<(), BpiError> {
         let params = UserCardParams::new(Mid::new(1001)?);
@@ -790,17 +815,27 @@ mod tests {
     #[test]
     fn user_uploaded_videos_params_serializes_default_query() -> Result<(), BpiError> {
         let params = UserUploadedVideosParams::new(Mid::new(1001)?);
+        // 注意：dm_img_str / dm_cover_img_str 由 random_base64 随机生成，
+        // query_pairs() 只能调用一次，随机键只能断言"存在且非空"。
+        let pairs = params.query_pairs();
 
-        assert_eq!(
-            params.query_pairs(),
-            vec![
-                ("mid", "1001".to_string()),
-                ("order", "pubdate".to_string()),
-                ("tid", "0".to_string()),
-                ("pn", "1".to_string()),
-                ("ps", "30".to_string()),
-            ]
+        assert_query_pairs_contain(
+            &pairs,
+            &[
+                ("mid", "1001"),
+                ("order", "pubdate"),
+                ("tid", "0"),
+                ("pn", "1"),
+                ("ps", "30"),
+                ("platform", "web"),
+                ("web_location", "1550101"),
+                ("order_avoided", "true"),
+                ("dm_img_list", "[]"),
+                ("dm_img_inter", r#"{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"#),
+            ],
         );
+        assert_fingerprint_keys_present(&pairs);
+        assert_eq!(pairs.len(), 12, "意外多出/缺少查询参数: {pairs:?}");
         Ok(())
     }
 
@@ -839,53 +874,78 @@ mod tests {
             .with_keyword("rust")
             .with_page(2)?
             .with_page_size(20)?;
+        // 随机指纹键：只能断言"存在且非空"（见 assert_fingerprint_keys_present）。
+        let pairs = params.query_pairs();
 
-        assert_eq!(
-            params.query_pairs(),
-            vec![
-                ("mid", "1001".to_string()),
-                ("order", "click".to_string()),
-                ("tid", "33".to_string()),
-                ("pn", "2".to_string()),
-                ("ps", "20".to_string()),
-                ("keyword", "rust".to_string()),
-            ]
+        assert_query_pairs_contain(
+            &pairs,
+            &[
+                ("mid", "1001"),
+                ("order", "click"),
+                ("tid", "33"),
+                ("pn", "2"),
+                ("ps", "20"),
+                ("platform", "web"),
+                ("web_location", "1550101"),
+                ("order_avoided", "true"),
+                ("dm_img_list", "[]"),
+                ("dm_img_inter", r#"{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"#),
+                ("keyword", "rust"),
+            ],
         );
+        assert_fingerprint_keys_present(&pairs);
+        assert_eq!(pairs.len(), 13, "意外多出/缺少查询参数: {pairs:?}");
         Ok(())
     }
 
     #[test]
     fn user_uploaded_videos_params_trims_keyword() -> Result<(), BpiError> {
         let params = UserUploadedVideosParams::new(Mid::new(1001)?).with_keyword("  rust  ");
+        let pairs = params.query_pairs();
 
-        assert_eq!(
-            params.query_pairs(),
-            vec![
-                ("mid", "1001".to_string()),
-                ("order", "pubdate".to_string()),
-                ("tid", "0".to_string()),
-                ("pn", "1".to_string()),
-                ("ps", "30".to_string()),
-                ("keyword", "rust".to_string()),
-            ]
+        assert_query_pairs_contain(
+            &pairs,
+            &[
+                ("mid", "1001"),
+                ("order", "pubdate"),
+                ("tid", "0"),
+                ("pn", "1"),
+                ("ps", "30"),
+                ("platform", "web"),
+                ("web_location", "1550101"),
+                ("order_avoided", "true"),
+                ("dm_img_list", "[]"),
+                ("dm_img_inter", r#"{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"#),
+                ("keyword", "rust"),
+            ],
         );
+        assert_fingerprint_keys_present(&pairs);
+        assert_eq!(pairs.len(), 13, "意外多出/缺少查询参数: {pairs:?}");
         Ok(())
     }
 
     #[test]
     fn user_uploaded_videos_params_ignores_blank_keyword() -> Result<(), BpiError> {
         let params = UserUploadedVideosParams::new(Mid::new(1001)?).with_keyword("   ");
+        let pairs = params.query_pairs();
 
-        assert_eq!(
-            params.query_pairs(),
-            vec![
-                ("mid", "1001".to_string()),
-                ("order", "pubdate".to_string()),
-                ("tid", "0".to_string()),
-                ("pn", "1".to_string()),
-                ("ps", "30".to_string()),
-            ]
+        assert_query_pairs_contain(
+            &pairs,
+            &[
+                ("mid", "1001"),
+                ("order", "pubdate"),
+                ("tid", "0"),
+                ("pn", "1"),
+                ("ps", "30"),
+                ("platform", "web"),
+                ("web_location", "1550101"),
+                ("order_avoided", "true"),
+                ("dm_img_list", "[]"),
+                ("dm_img_inter", r#"{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"#),
+            ],
         );
+        assert_fingerprint_keys_present(&pairs);
+        assert_eq!(pairs.len(), 12, "意外多出/缺少查询参数: {pairs:?}");
         Ok(())
     }
 
