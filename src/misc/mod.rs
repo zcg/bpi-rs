@@ -8,6 +8,7 @@ pub mod fingerprint;
 pub mod gaia;
 pub mod media;
 pub mod params;
+pub mod server_time;
 pub mod shop;
 pub mod sign;
 pub mod zone;
@@ -28,6 +29,7 @@ pub use media::{
     BgmDetail, BgmIdParams, BgmRecommendList, BgmWishState, BgmWishUpdateParams, MatchInfo,
 };
 pub use params::MiscB23ShortLinkParams;
+pub use server_time::MiscServerTime;
 pub use shop::SpaceShopParams;
 pub use sign::bili_ticket::{NavData, TicketData};
 pub use zone::{MiscBroadcastServer, MiscBroadcastServers, MiscLiveIpInfo, MiscZoneInfo};

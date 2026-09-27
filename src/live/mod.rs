@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod danmaku;
+pub mod discovery;
 pub mod emoticons;
 pub mod extra;
 pub mod feed;
@@ -25,6 +26,13 @@ pub mod silent_user_manage;
 pub mod user;
 
 pub use client::LiveClient;
+pub use discovery::{
+    LiveAreaRoom, LiveAreaRoomCount, LiveAreaRoomList, LiveAreaRoomListParams, LiveDanmuExtra,
+    LiveDmTagInfo, LiveHomePageConfig, LiveHotRankItem, LiveHotRankList, LiveHoverArea,
+    LiveHoverBanner, LiveHoverInfo, LiveNavigateItem, LiveOffLiveList, LiveQueryResource,
+    LiveRecommendRoom, LiveResourceEntry, LiveRevenueMd5, LiveRoomIdByUid, LiveRoomTag,
+    LiveRtcTimestamp, LiveWatchedShow, LiveWebAreaList,
+};
 pub use extra::{
     LiveFansMedalPanelParams, LiveFollowedAnchorParams, LiveGiftBagItem, LiveGiftBagList,
     LiveGiftConfigParams, LiveHalfInitialParams, LiveOnlineGoldRankParams, LiveRoomRankParams,

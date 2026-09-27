@@ -14,6 +14,7 @@ pub mod index;
 pub mod info;
 pub mod params;
 pub mod timeline;
+pub mod timeline_global;
 pub mod videostream_url;
 
 pub use client::BangumiClient;
@@ -28,3 +29,4 @@ pub use params::{
     BangumiDetailId, BangumiDetailParams, BangumiInfoParams, BangumiSectionsParams,
     BangumiTimelineParams, BangumiVideoStreamId, BangumiVideoStreamParams,
 };
+pub use timeline_global::{BangumiTimelineGlobalDay, BangumiTimelineGlobalSeason};

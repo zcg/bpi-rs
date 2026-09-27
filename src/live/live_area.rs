@@ -1,40 +1,62 @@
 use serde::{Deserialize, Serialize};
 
+// 分区结构同时服务两个接口（`room/v1/Area/getList` 与
+// `xlive/web-interface/v1/index/getWebAreaList`），而两者的字段集并不相同：
+// 后者多 `pinyin`、前者不带。因此所有标量字段都带 `#[serde(default)]`——
+// 任一接口省略某字段都只降级为空值，不会让整棵分区树解码失败。
+
 // ================= 数据结构 =================
 
 #[derive(Debug, Serialize, Clone, Deserialize)]
 pub struct LiveSubArea {
     /// 子分区id
+    #[serde(default)]
     pub id: String,
     /// 父分区id
+    #[serde(default)]
     pub parent_id: String,
     /// 旧分区id
+    #[serde(default)]
     pub old_area_id: String,
     /// 子分区名
+    #[serde(default)]
     pub name: String,
     /// 活动id
+    #[serde(default)]
     pub act_id: String,
     /// pk状态
+    #[serde(default)]
     pub pk_status: String,
     /// 是否为热门分区
+    #[serde(default)]
     pub hot_status: i32,
     /// 锁定状态
+    #[serde(default)]
     pub lock_status: String,
     /// 子分区标志图片url
+    #[serde(default)]
     pub pic: String,
     /// 父分区名
+    #[serde(default)]
     pub parent_name: String,
     /// 区域类型
+    #[serde(default)]
     pub area_type: i32,
+    /// 拼音（`getWebAreaList` 返回，`room/v1/Area/getList` 不返回）
+    #[serde(default)]
+    pub pinyin: String,
 }
 
 #[derive(Debug, Serialize, Clone, Deserialize)]
 pub struct LiveParentArea {
     /// 父分区id
+    #[serde(default)]
     pub id: i32,
     /// 父分区名
+    #[serde(default)]
     pub name: String,
     /// 子分区列表
+    #[serde(default)]
     pub list: Vec<LiveSubArea>,
 }
 

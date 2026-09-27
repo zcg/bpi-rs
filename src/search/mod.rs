@@ -7,6 +7,7 @@ pub mod hot;
 mod result;
 mod search_params;
 pub mod suggest;
+pub mod suggest_api;
 
 mod typed;
 
@@ -25,3 +26,4 @@ pub use search_params::{
     SearchBiliUserParams, SearchLiveParams, SearchLiveRoomParams, SearchLiveUserParams,
     SearchMovieParams, SearchOrder, SearchVideoParams, UserType,
 };
+pub use suggest_api::{SearchSuggestApiData, SearchSuggestApiItem, SearchSuggestApiResult};
