@@ -15,25 +15,30 @@ const PGC_EPISODE_COMMUNITY_ENDPOINT: &str =
     "https://api.bilibili.com/pgc/season/episode/community";
 
 /// `/x/web-interface/archive/relation` 返回的载荷。
+///
+/// ⚠️ 五个标记字段用 [`flexible::bool_field`] 宽容反序列化：该接口文档与实测都用
+/// **整数** `1`/`0` 表示"是/否"，而部分同类接口用原生 `true`/`false`。若按
+/// `#[serde(default)] bool` 建模，`serde_json` 不会把 `1` 解成 `true`，登录态下整个
+/// 响应会直接解码失败——而游客请求只返回 `-101`，没有 fixture 能提前发现。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VideoRelationStatus {
     /// 是否已点赞。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::utils::flexible::bool_field")]
     pub like: bool,
     /// 是否已点踩。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::utils::flexible::bool_field")]
     pub dislike: bool,
     /// 已投硬币数量。
     #[serde(default)]
     pub coin: u8,
     /// 是否已收藏。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::utils::flexible::bool_field")]
     pub favorite: bool,
     /// 是否已收藏至合集。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::utils::flexible::bool_field")]
     pub season_fav: bool,
     /// 是否已关注 UP 主。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::utils::flexible::bool_field")]
     pub attention: bool,
 }
 
@@ -124,6 +129,34 @@ mod tests {
     use super::*;
     use crate::ApiEnvelope;
     use crate::ids::Bvid;
+
+    /// 真实响应里标记是**整数**（`1`/`0`）。游客请求只会拿到 `-101`，所以这条路径
+    /// 没有契约 fixture 保护——解码失败只会在登录后暴露，回归测试必须钉住。
+    #[test]
+    fn relation_status_decodes_integer_markers() -> BpiResult<()> {
+        let body = r#"{"code":0,"message":"0","data":{"attention":1,"favorite":0,"like":1,"season_fav":0,"dislike":0,"coin":2}}"#;
+        let status =
+            ApiEnvelope::<VideoRelationStatus>::from_slice(body.as_bytes())?.into_payload()?;
+
+        assert!(status.attention);
+        assert!(status.like);
+        assert!(!status.favorite);
+        assert!(!status.season_fav);
+        assert_eq!(status.coin, 2);
+        Ok(())
+    }
+
+    /// 原生布尔形态同样要能解（不同接口表示不一致）。
+    #[test]
+    fn relation_status_decodes_bool_markers() -> BpiResult<()> {
+        let body = r#"{"code":0,"message":"0","data":{"attention":true,"favorite":false,"like":true,"season_fav":false,"dislike":false,"coin":0}}"#;
+        let status =
+            ApiEnvelope::<VideoRelationStatus>::from_slice(body.as_bytes())?.into_payload()?;
+
+        assert!(status.like);
+        assert!(!status.favorite);
+        Ok(())
+    }
 
     #[test]
     fn relation_params_serialize_bvid() -> BpiResult<()> {

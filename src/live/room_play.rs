@@ -552,7 +552,9 @@ impl LiveRoomPlayInfoParams {
             ("platform", "web".to_string()),
             ("ptype", "8".to_string()),
             ("dolby", "5".to_string()),
-            ("panorama", "1".to_string()),
+            // 参数名是 `panoramic`（不是 `panorama`）。拼错时上游不报错，只是当
+            // 未知参数忽略——全景/竖屏直播间因此拿不到对应流，且没有任何提示。
+            ("panoramic", "1".to_string()),
         ]
     }
 }
@@ -816,7 +818,7 @@ mod tests {
                 ("platform", "web".to_string()),
                 ("ptype", "8".to_string()),
                 ("dolby", "5".to_string()),
-                ("panorama", "1".to_string()),
+                ("panoramic", "1".to_string()),
             ]
         );
         Ok(())

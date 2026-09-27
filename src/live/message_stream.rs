@@ -54,23 +54,102 @@ const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(28);
 
 // ===================== 消息模型 =====================
 
-/// 普通弹幕（DANMU_MSG）
+/// 弹幕携带的粉丝勋章（`info[3]`）。
+///
+/// 空勋章上游给的是**空数组**，此时整体为 `None`。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LiveDanmakuMedal {
+    /// 勋章等级。
+    pub level: i64,
+    /// 勋章名（"粉丝牌名"）。
+    pub name: String,
+    /// 主播名。
+    pub anchor_name: String,
+    /// 主播房间号。
+    pub room_id: i64,
+    /// 勋章颜色。
+    pub color: i64,
+    /// 守护等级（`info[3][8]`，非大航海为 0）。
+    pub guard_level: i64,
+}
+
+/// 弹幕携带的用户等级信息（`info[4]`）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LiveDanmakuUserLevel {
+    /// UL 等级。
+    pub level: i64,
+    /// 等级颜色。
+    pub color: i64,
+    /// 等级排名文案（形如 `">50000"`；未上榜时为空串）。
+    pub rank_text: String,
+}
+
+/// 弹幕携带的头衔（`info[5]`）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LiveDanmakuTitle {
+    /// 头衔名。
+    pub name: String,
+    /// 头衔图标。
+    pub icon: String,
+}
+
+/// 普通弹幕（`DANMU_MSG`）。
+///
+/// 字段索引取自 `info` 数组（实测长度 18）。⚠️ **数组位含义随版本微调**，所有取值
+/// 都做了长度与类型保护，绝不硬索引越界；需要未建模的位时用 [`Self::raw`]。
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveDanmaku {
+    /// 发送者 uid（`info[2][0]`）。
     pub uid: i64,
+    /// 发送者昵称（`info[2][1]`）。
     pub uname: String,
+    /// 弹幕文本（`info[1]`）。
     pub text: String,
-    /// 弹幕时间戳（`info[0][4]`，Unix 毫秒）
+    /// 弹幕时间戳（`info[0][4]`，毫秒）。
     pub timestamp: i64,
-    /// 十进制颜色值（默认 0xFFFFFF 白色）
+    /// 弹幕颜色（`info[0][3]`，十进制；缺省白色）。
     pub color: u32,
+    /// 渐变色（`info[0][11]`）；实测形如 `[起始色, 结束色]`，无渐变时为空。
+    pub gradient_color: Vec<i64>,
+    /// 弹幕类型（`info[0][9]`；0 = 普通，1/4/5 等对应不同气泡样式）。
+    pub danmaku_type: i64,
+    /// 是否房管（`info[2][2]`，实测为 int 0/1）。
+    pub is_admin: i64,
+    /// 是否 VIP（`info[2][3]`）。
+    pub is_vip: i64,
+    /// 是否年费 VIP（`info[2][4]`）。
+    pub is_year_vip: i64,
+    /// 发送者等级（`info[2][5]`）。
+    pub user_rank: i64,
+    /// 昵称颜色（`info[2][7]`，形如 `#RRGGBB`；部分场景为十进制色值）。
+    pub name_color: String,
+    /// 粉丝勋章（`info[3]`）；无勋章时为 `None`。
+    pub medal: Option<LiveDanmakuMedal>,
+    /// 用户等级（`info[4]`）。
+    pub user_level: Option<LiveDanmakuUserLevel>,
+    /// 头衔（`info[5]`）；无头衔时为 `None`。
+    pub title: Option<LiveDanmakuTitle>,
+    /// 守护/大航海等级（`info[7]`）。
+    pub guard_level: i64,
+    /// 校验与时间戳（`info[9].ts`）；上游用 `ct` 校验消息未被篡改。
+    pub check_timestamp: i64,
+    /// 扩展信息（`info[15]`），内含旧协议的 `extra` JSON 串与 `user` 信息。
+    pub extra: Option<Value>,
+    /// 原始 `info` 数组。
+    ///
+    /// 保留它是因为索引含义会随上游版本变动：新增字段时不必等 SDK 跟进，调用方可
+    /// 直接从 `raw` 里取。代价是每条弹幕多留一份数组，对高频房间可忽略。
+    pub raw: Vec<Value>,
 }
 
 /// 直播间实时消息（弹幕 / 人气 / 其他互动消息）
+///
+/// `Danmaku` 用 `Box` 包裹：补全字段后单条弹幕结构体明显大于其它变体，不装箱时
+/// 整个枚举都按最大变体占内存，每条消息都要付这个代价。
 #[derive(Debug, Clone, PartialEq)]
 pub enum LiveMessage {
     /// 普通弹幕
-    Danmaku(LiveDanmaku),
+    Danmaku(Box<LiveDanmaku>),
     /// 在线人数（心跳回包）
     OnlineCount(u32),
     /// 礼物/SC/进场等其他 cmd（保留原始 cmd 供上层扩展）
@@ -377,42 +456,94 @@ fn push_one_json(part: &[u8], out: &mut Vec<LiveMessage>) {
             });
             return;
         };
-        let text = info
-            .get(1)
-            .and_then(|t| t.as_str())
-            .unwrap_or("")
-            .to_string();
-        let user = info.get(2).and_then(|u| u.as_array());
-        let uid = user
-            .and_then(|u| u.first())
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0);
-        let uname = user
-            .and_then(|u| u.get(1))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let meta = info.first().and_then(|m| m.as_array());
-        let timestamp = meta
-            .and_then(|m| m.get(4))
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0);
-        let color = meta
-            .and_then(|m| m.get(3))
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0xFFFFFF) as u32;
-        out.push(LiveMessage::Danmaku(LiveDanmaku {
-            uid,
-            uname,
-            text,
-            timestamp,
-            color,
-        }));
+        out.push(LiveMessage::Danmaku(Box::new(parse_danmu(info))));
     } else {
         out.push(LiveMessage::Cmd {
             cmd: cmd.to_string(),
             data: value,
         });
+    }
+}
+
+/// 取数组第 `index` 个元素（越界返回 None）。
+///
+/// `info` 的长度与位含义随上游版本变动，这里所有访问都经它兜底，绝不硬索引。
+fn at(arr: &[Value], index: usize) -> Option<&Value> {
+    arr.get(index)
+}
+
+/// 取数组元素的整数值（类型不符时用 `default`）。
+fn int_at(arr: &[Value], index: usize, default: i64) -> i64 {
+    arr.get(index).and_then(Value::as_i64).unwrap_or(default)
+}
+
+/// 取数组元素的字符串（类型不符时用空串）。
+fn str_at(arr: &[Value], index: usize) -> String {
+    arr.get(index)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// 解析 `DANMU_MSG.info`。
+///
+/// 索引含义见 [`LiveDanmaku`] 的字段注释。全部访问都经 `at`/`int_at`/`str_at`
+/// 做长度与类型保护：上游缩短数组或改字段类型时只会丢字段，不会 panic。
+fn parse_danmu(info: &[Value]) -> LiveDanmaku {
+    let meta = at(info, 0).and_then(Value::as_array);
+    let user = at(info, 2).and_then(Value::as_array);
+    let medal_arr = at(info, 3).and_then(Value::as_array);
+    let level_arr = at(info, 4).and_then(Value::as_array);
+    let title_arr = at(info, 5).and_then(Value::as_array);
+
+    LiveDanmaku {
+        uid: user.map(|u| int_at(u, 0, 0)).unwrap_or(0),
+        uname: user.map(|u| str_at(u, 1)).unwrap_or_default(),
+        text: str_at(info, 1),
+        timestamp: meta.map(|m| int_at(m, 4, 0)).unwrap_or(0),
+        color: meta.map(|m| int_at(m, 3, 0xFFFFFF)).unwrap_or(0xFFFFFF) as u32,
+        gradient_color: meta
+            .and_then(|m| at(m, 11))
+            .and_then(Value::as_array)
+            .map(|colors| colors.iter().filter_map(Value::as_i64).collect())
+            .unwrap_or_default(),
+        danmaku_type: meta.map(|m| int_at(m, 9, 0)).unwrap_or(0),
+        is_admin: user.map(|u| int_at(u, 2, 0)).unwrap_or(0),
+        is_vip: user.map(|u| int_at(u, 3, 0)).unwrap_or(0),
+        is_year_vip: user.map(|u| int_at(u, 4, 0)).unwrap_or(0),
+        user_rank: user.map(|u| int_at(u, 5, 0)).unwrap_or(0),
+        name_color: user.map(|u| str_at(u, 7)).unwrap_or_default(),
+        medal: medal_arr
+            .filter(|m| !m.is_empty())
+            .map(|m| LiveDanmakuMedal {
+                level: int_at(m, 0, 0),
+                name: str_at(m, 1),
+                anchor_name: str_at(m, 2),
+                room_id: int_at(m, 3, 0),
+                color: int_at(m, 4, 0),
+                guard_level: int_at(m, 8, 0),
+            }),
+        user_level: level_arr
+            .filter(|l| !l.is_empty())
+            .map(|l| LiveDanmakuUserLevel {
+                level: int_at(l, 0, 0),
+                color: int_at(l, 2, 0),
+                rank_text: str_at(l, 3),
+            }),
+        title: title_arr
+            .filter(|t| !t.is_empty())
+            .map(|t| LiveDanmakuTitle {
+                name: str_at(t, 0),
+                icon: str_at(t, 1),
+            }),
+        guard_level: int_at(info, 7, 0),
+        check_timestamp: at(info, 9)
+            .and_then(Value::as_object)
+            .and_then(|o| o.get("ts"))
+            .and_then(Value::as_i64)
+            .unwrap_or(0),
+        extra: at(info, 15).cloned(),
+        raw: info.to_vec(),
     }
 }
 
@@ -527,6 +658,109 @@ mod tests {
             }
             other => panic!("unexpected: {other:?}"),
         }
+    }
+
+    /// 完整 `info`（实测长度 18）必须把常用字段全部解出。
+    ///
+    /// 取值索引依据：`info[0][3]=颜色 [0][4]=时间戳 [0][9]=弹幕类型 [0][11]=渐变色`、
+    /// `info[2]=[uid,uname,房管,VIP,年费VIP,等级,?,昵称色]`、
+    /// `info[3]=勋章`、`info[4]=用户等级`、`info[5]=头衔`、`info[7]=守护等级`、
+    /// `info[9]={ct,ts}`、`info[15]=扩展`。
+    #[test]
+    fn parse_danmu_msg_extracts_full_field_set() {
+        let json = serde_json::json!({
+            "cmd": "DANMU_MSG:4:0:2:2:2:0",
+            "info": [
+                [0, 1, 25, 16711680, 1700000000, 0, 0, 0, 0, 5, 0, [11228682, 16777215], 0],
+                "完整字段",
+                [123, "Alice", 1, 1, 1, 22, 1, "#FF6699"],
+                [21, "小星星", "主播名", 5050, 61426, 1, "", 0, 3],
+                [20, 0, 6406234, ">50000", 12345],
+                ["老爷", "https://i0.hdslb.com/title.png"],
+                0, 3, 0,
+                { "ct": "abc", "ts": 1700000001 },
+                0, 0, 0, 0, 0,
+                { "extra": "{}", "user": { "base": "x" } },
+                0, 0,
+            ],
+        });
+        let mut out = Vec::new();
+        push_cmd(&serde_json::to_vec(&json).unwrap(), &mut out);
+
+        let LiveMessage::Danmaku(d) = &out[0] else {
+            panic!("expected danmaku, got {:?}", out[0]);
+        };
+
+        assert_eq!(d.text, "完整字段");
+        assert_eq!(d.danmaku_type, 5);
+        assert_eq!(d.gradient_color, vec![11228682, 16777215]);
+        assert_eq!(d.is_admin, 1);
+        assert_eq!(d.is_vip, 1);
+        assert_eq!(d.is_year_vip, 1);
+        assert_eq!(d.user_rank, 22);
+        assert_eq!(d.name_color, "#FF6699");
+        assert_eq!(d.guard_level, 3);
+        assert_eq!(d.check_timestamp, 1700000001);
+
+        let medal = d.medal.as_ref().expect("应解出勋章");
+        assert_eq!(medal.level, 21);
+        assert_eq!(medal.name, "小星星");
+        assert_eq!(medal.anchor_name, "主播名");
+        assert_eq!(medal.room_id, 5050);
+        assert_eq!(medal.guard_level, 3);
+
+        let level = d.user_level.as_ref().expect("应解出用户等级");
+        assert_eq!(level.level, 20);
+        assert_eq!(level.rank_text, ">50000");
+
+        let title = d.title.as_ref().expect("应解出头衔");
+        assert_eq!(title.name, "老爷");
+
+        assert!(d.extra.is_some(), "应保留 info[15] 扩展信息");
+        assert_eq!(d.raw.len(), 18, "raw 应保留完整 info");
+    }
+
+    /// 上游把数组缩短或改了字段类型时，只丢字段、不 panic。
+    #[test]
+    fn parse_danmu_msg_survives_short_or_mistyped_info() {
+        for info in [
+            // 只有两个元素
+            serde_json::json!([[], "短"]),
+            // 类型错乱：数字当数组、字符串当对象
+            serde_json::json!([0, "文本", 5, "不是数组", {"ts": "不是数字"}, 15]),
+            // 空数组
+            serde_json::json!([]),
+        ] {
+            let json = serde_json::json!({ "cmd": "DANMU_MSG", "info": info });
+            let mut out = Vec::new();
+            push_cmd(&serde_json::to_vec(&json).unwrap(), &mut out);
+
+            assert_eq!(out.len(), 1, "仍应产出一条弹幕");
+            let LiveMessage::Danmaku(d) = &out[0] else {
+                panic!("expected danmaku");
+            };
+            // 降级后字段取默认值，且勋章/等级/头衔不应凭空造出来
+            assert_eq!(d.uid, 0);
+            assert!(d.medal.is_none() || d.raw.len() >= 3);
+        }
+    }
+
+    /// 无勋章时（`info[3]` 为空数组）应是 `None` 而不是空结构。
+    #[test]
+    fn parse_danmu_msg_empty_medal_becomes_none() {
+        let json = serde_json::json!({
+            "cmd": "DANMU_MSG",
+            "info": [[0, 0, 0, 0, 1, 0], "无勋章", [1, "u", 0, 0, 0], [], [], []],
+        });
+        let mut out = Vec::new();
+        push_cmd(&serde_json::to_vec(&json).unwrap(), &mut out);
+
+        let LiveMessage::Danmaku(d) = &out[0] else {
+            panic!("expected danmaku");
+        };
+        assert!(d.medal.is_none());
+        assert!(d.user_level.is_none());
+        assert!(d.title.is_none());
     }
 
     #[test]

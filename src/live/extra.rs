@@ -39,6 +39,12 @@ const USER_GUARDS_ENDPOINT: &str = "https://api.live.bilibili.com/xlive/web-ucen
 /// 礼物包裹条目。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveGiftBagItem {
+    /// 包裹 id。
+    ///
+    /// 送背包礼物时（`xlive/revenue/v2/gift/sendBag`）这是**必填参数**，此前模型
+    /// 丢弃了它，等于"拿到了背包却送不出去"——调用方只能自己再发一次原始请求。
+    #[serde(default)]
+    pub bag_id: u64,
     /// 礼物 id。
     #[serde(default)]
     pub gift_id: u64,
@@ -65,6 +71,12 @@ pub struct LiveGiftBagList {
     /// 礼物总数量。
     #[serde(default)]
     pub count: u64,
+    /// 服务端时间（秒）；实测存在。
+    #[serde(default)]
+    pub time: i64,
+    /// 礼物配置；实测存在但常为 `null`。
+    #[serde(default)]
+    pub gift_config: Option<serde_json::Value>,
 }
 
 /// 粉丝牌面板参数。
@@ -465,10 +477,18 @@ impl<'a> LiveClient<'a> {
     }
 
     /// 获取当前账号的礼物包裹。
-    pub async fn gift_bag_list(&self) -> BpiResult<LiveGiftBagList> {
+    ///
+    /// `room_id` 是上游推荐的查询维度：不同直播间的可赠送礼物不同。传 `None` 时
+    /// 保持旧行为（不带该参数）。
+    pub async fn gift_bag_list(&self, room_id: Option<RoomId>) -> BpiResult<LiveGiftBagList> {
+        let mut pairs = Vec::new();
+        if let Some(room_id) = room_id {
+            pairs.push(("room_id", room_id.get().to_string()));
+        }
         self.client
             .get(GIFT_BAG_LIST_ENDPOINT)
             .with_bilibili_headers()
+            .query(&pairs)
             .send_bpi_payload("live.gift_bag_list")
             .await
     }
