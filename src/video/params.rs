@@ -1,5 +1,4 @@
 use crate::ids::{Aid, Bvid, Cid};
-use crate::misc::dm_img_query_pairs;
 use crate::{BpiError, BpiResult};
 
 /// 用 AV 数字 ID 或 BV 字符串 ID 标识一个 Bilibili 视频。
@@ -216,7 +215,8 @@ impl VideoPlayUrlParams {
 
     /// 附带四个 `dm_img_*` 风控辅助参数（`dm_img_list` / `dm_img_str` /
     /// `dm_cover_img_str` / `dm_img_inter`），取值由
-    /// [`crate::misc::dm_img_query_pairs`] 生成。
+    /// [`crate::misc::try_look_dm_img_pairs`] 生成（**长随机 base64**，
+    /// 形状像真实指纹；不是 WBI 用的那个 2 字符短采样）。
     ///
     /// **它与 [`Self::try_look`] 是"两要素同时成立"才生效的组合**，不是各自独立的
     /// 开关。匿名请求 `/x/player/wbi/playurl` 时，实测的必要性矩阵（同一视频、
@@ -273,7 +273,14 @@ impl VideoPlayUrlParams {
             // 四个必须**成组**出现，单独抽掉任何一个就整体失效（见 `dm_img`）。
             // 它们在这里进入 `query_pairs`，因而会一并参与 WBI 签名——
             // 这与调用方手写塞进 query 的做法不同，但正是 WBI 的既定形态。
-            params.extend(dm_img_query_pairs());
+            //
+            // ⚠️ 用的是 `try_look_dm_img_pairs()`（**长随机 base64**）而**不是**
+            // `dm_img_query_pairs()`（2 字符短采样）：后者是给 WBI 签名用的短
+            // 确定性值，撑不起提档 —— B 站校验 `try_look` 时看的是这四个参数
+            // 「形状像不像指纹」，2 个字符明显不是。2026-10-06 实机验证过：用
+            // 2 字符版本时匿名仍然只有 360P/480P。两个函数的区别见
+            // `crate::misc::fingerprint::try_look_dm_img_pairs` 的文档。
+            params.extend(crate::misc::try_look_dm_img_pairs());
         }
 
         params

@@ -20,7 +20,7 @@ pub use emote::{
     EmoteBusiness, EmoteItem, EmotePackage, EmotePackageDetail, EmotePackageMutationParams,
     EmotePackageParams, EmotePanel, EmotePanelParams,
 };
-pub use fingerprint::{dm_img_query_pairs, gen_buvid_fp};
+pub use fingerprint::{dm_img_query_pairs, gen_buvid_fp, try_look_dm_img_pairs};
 pub use gaia::{
     DynamicEntrance, GaiaActivateBuvidPayload, GaiaGeetestParams, GaiaVgateRegisterData,
     GaiaVgateRegisterParams, GaiaVgateValidateData, GaiaVgateValidateParams,
