@@ -164,23 +164,76 @@ pub fn try_look_dm_img_pairs() -> Vec<(&'static str, String)> {
             "dm_img_inter",
             r#"{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"#.to_string(),
         ),
-        ("dm_img_str", random_base64(16, 64)),
-        ("dm_cover_img_str", random_base64(32, 128)),
+        ("dm_img_str", base64_encode_random_string(16, 64)),
+        ("dm_cover_img_str", base64_encode_random_string(32, 128)),
     ]
 }
 
-/// 随机 base64，长度落在 `[min_len, max_len]`（闭区间）。
+/// 随机字节 → base64 → **砍掉尾部 2 个字符**。
 ///
-/// 长度也随机：B 站看的是"形状像指纹"，长度本身也是形状的一部分，每次都取
-/// 同一个固定长度反而更像程序生成的常量。
-fn random_base64(min_len: usize, max_len: usize) -> String {
+/// **逐行对照 PiliPlus**（`lib/utils/utils.dart` 的
+/// `base64EncodeRandomString`，被 `lib/http/video.dart:228-229` 以
+/// `base64EncodeRandomString(16, 64)` / `(32, 128)` 调用）—— 那是在真机上
+/// 确认能解锁 720P+1080P 的实现，所以这里**连它砍尾 2 字符这种怪癖都照抄**：
+///
+/// ```text
+/// generateRandomBytes(min, max):
+///     长度 = min + rand(0, max-min)              // 闭区间 [min, max]
+///     每个字节 = 0x26 + rand(0, 0x59)           // 即 0x26..=0x7E
+/// base64EncodeRandomString:
+///     base64(那些字节) 然后 substring(0, len - 2)  // 去掉尾部 2 字符
+/// ```
+///
+/// 三处容易抄错、且都影响成败的地方：
+///
+/// 1. **长度是「字节数」不是「字符数」。** 先取 16~64 个**字节**再 base64，
+///    得到的是约 **22~86 个字符**。直接生成 16~64 个**字符**短了一截 —— 这是
+///    本函数的前一版犯的错，实机表现为「参数发出去了但仍然只有 720P」。
+/// 2. **字节范围是 `0x26..=0x7E` 而不是全 `0x00..=0xFF`。** PiliPlus 的注释
+///    写明原因：**`dm_img_str` 不能有 `%`**（URL 转义符）。这个区间同时避开了
+///    `%`、`#`、`&`、`=` 等在 query 里会出事的字符。
+/// 3. **砍尾 2 字符。** 那两字符通常是 `=` 填充；砍掉之后长度不再是 4 的倍数，
+///    但 B 站只当不透明串看，照抄即可。
+fn base64_encode_random_string(min_len: usize, max_len: usize) -> String {
     let span = max_len.saturating_sub(min_len).saturating_add(1);
     let len = min_len + (next_random() % span as u64) as usize;
+    let bytes: Vec<u8> = (0..len)
+        .map(|_| (0x26 + (next_random() % 0x59) as u8) as u8)
+        .collect();
+    let encoded = base64_encode(&bytes);
+    // 砍掉尾部 2 字符（PiliPlus 同款）。用 saturating 以防极短输入。
+    let keep = encoded.len().saturating_sub(2);
+    encoded[..keep].to_string()
+}
+
+/// 标准 base64 编码（含 `=` 填充）。自实现是为了不新增依赖 ——
+/// `base64` 0.22 虽已在依赖树里，但加进 `[dependencies]` 就要动
+/// `Cargo.toml`，为 20 行确定逻辑不值得。
+fn base64_encode(data: &[u8]) -> String {
     const ALPHABET: &[u8; 64] =
         b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    (0..len)
-        .map(|_| ALPHABET[(next_random() % 64) as usize] as char)
-        .collect()
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        // 3 字节 → 一个 u32（大端），不足处补 0
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(ALPHABET[(n >> 18) as usize & 0x3F] as char);
+        out.push(ALPHABET[(n >> 12) as usize & 0x3F] as char);
+        // 第 2 个字符来自 b1 的低 4 位；只有 1 个输入字节时这里是填充位
+        out.push(if chunk.len() > 1 {
+            ALPHABET[(n >> 6) as usize & 0x3F] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            ALPHABET[n as usize & 0x3F] as char
+        } else {
+            '='
+        });
+    }
+    out
 }
 
 /// xorshift64*：进程内状态，`next_random()` 单调取数。
@@ -198,7 +251,6 @@ fn next_random() -> u64 {
 
     let mut s = STATE.load(Ordering::Relaxed);
     if s == 0 {
-        // 首次：把「纳秒」与「进程随机种子」混成一个非零初值。
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
@@ -208,7 +260,6 @@ fn next_random() -> u64 {
         s = h.finish() | 1; // |1 保证非零（xorshift 的零态会永远吐 0）
         STATE.store(s, Ordering::Relaxed);
     }
-    // xorshift64*
     s ^= s >> 12;
     s ^= s << 25;
     s ^= s >> 27;
@@ -220,9 +271,11 @@ fn next_random() -> u64 {
 mod tests {
     use super::*;
 
-    /// 提档用的 `dm_img_*` 必须是"形状像指纹"的长度 —— 这正是 2 字符版本失败的原因。
+    /// 提档用的 `dm_img_*` 必须是 PiliPlus 那个形状 —— 长度是「16~64 / 32~128 个
+    /// **字节**经 base64 后的字符数」，也就是约 **22~86 / 44~170**，
+    /// **不是** 16~64 个字符（前一版犯的就是这个错）。
     #[test]
-    fn try_look_dm_img_values_are_fingerprint_shaped() {
+    fn try_look_dm_img_values_match_piliplus_shape() {
         let pairs = try_look_dm_img_pairs();
         let get = |name: &str| {
             pairs
@@ -231,21 +284,43 @@ mod tests {
                 .map(|(_, v)| v.clone())
                 .unwrap_or_default()
         };
-        let s = get("dm_img_str");
-        let cover = get("dm_cover_img_str");
-
-        for (name, v, lo, hi) in [
-            ("dm_img_str", &s, 16usize, 64usize),
-            ("dm_cover_img_str", &cover, 32, 128),
-        ] {
-            assert!(v.len() >= lo && v.len() <= hi, "{name} 长度 {} 不在 [{lo},{hi}]", v.len());
+        for (name, bytes_lo, bytes_hi) in
+            [("dm_img_str", 16usize, 64usize), ("dm_cover_img_str", 32, 128)]
+        {
+            let v = get(name);
+            // base64(n 字节) = ceil(n/3)*4 字符，再砍尾 2 → 至少 ceil(n/3)*4 - 2
+            let lo = bytes_lo.div_ceil(3) * 4 - 2;
+            let hi = bytes_hi.div_ceil(3) * 4 - 2;
             assert!(
-                v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/'),
+                v.len() >= lo && v.len() <= hi,
+                "{name} 长度 {} 不在 [{lo},{hi}]（对应 {bytes_lo}~{bytes_hi} 个字节）",
+                v.len()
+            );
+            // 只允许 base64 字母表（不会有 `%`：字节本来就在 0x26..=0x7E）
+            assert!(
+                v.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/'),
                 "{name} 含 base64 之外的字符：{v}"
             );
+            assert!(!v.contains('%'), "{name} 不能含 %（PiliPlus 注释明确说明）");
         }
         assert_eq!(get("dm_img_list"), "[]");
         assert_eq!(get("dm_img_inter"), r#"{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"#);
+    }
+
+    /// base64 实现的标准向量（RFC 4648 §10）。错了会静默产出"看起来像"的串。
+    #[test]
+    fn base64_encode_matches_rfc4648_vectors() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"foob"), "Zm9vYg==");
+        assert_eq!(base64_encode(b"fooba"), "Zm9vYmE=");
+        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+        // 非 ASCII（真实运行时的字节并不限于 ASCII，编码必须照样正确）
+        assert_eq!(base64_encode(&[0x26, 0x7E, 0x3F]), "Jn4/");
+        assert_eq!(base64_encode(&[0x26, 0x7E, 0x3F, 0xFF]), "Jn4//w==");
     }
 
     /// 两次调用必须不同 —— 否则就是一个"常量指纹"，那才是真的形状不对。
@@ -261,11 +336,11 @@ mod tests {
     fn random_sequence_does_not_collapse() {
         let mut seen = std::collections::HashSet::new();
         for _ in 0..64 {
-            seen.insert(random_base64(16, 64));
+            seen.insert(base64_encode_random_string(16, 64));
         }
         assert!(
             seen.len() >= 60,
-            "64 次随机 base64 只得到 {} 个不同值，序列退化了",
+            "64 次随机串只得到 {} 个不同值，序列退化了",
             seen.len()
         );
     }

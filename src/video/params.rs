@@ -143,6 +143,17 @@ pub struct VideoPlayUrlParams {
     high_quality: Option<u8>,
     try_look: Option<u8>,
     dm_img: bool,
+    /// `gaia_source`（PiliPlus 取 `'pre-load'`）。
+    gaia_source: Option<String>,
+    /// `isGaiaAvoided`（PiliPlus 取 `true`）。
+    ///
+    /// 字面意思是「本次请求已经走过 gaia 风控，请勿重复执行」。**不带它时**，
+    /// 服务端会把匿名请求重新丢进风控，而风控对匿名的处置通常是**降档**。
+    is_gaia_avoided: Option<u8>,
+    /// `web_location`（PiliPlus 取 `1315873`）。网页端播放器入口标识。
+    web_location: Option<u32>,
+    /// `voice_balance`（PiliPlus 取 `0`）。
+    voice_balance: Option<u8>,
 }
 
 impl VideoPlayUrlParams {
@@ -168,7 +179,40 @@ impl VideoPlayUrlParams {
             high_quality: None,
             try_look: None,
             dm_img: false,
+            gaia_source: None,
+            is_gaia_avoided: None,
+            web_location: None,
+            voice_balance: None,
         }
+    }
+
+    /// 设置 `voice_balance`（PiliPlus 取 `0`）。
+    pub fn voice_balance(mut self, on: bool) -> Self {
+        self.voice_balance = Some(u8::from(on));
+        self
+    }
+
+    /// 设置 `gaia_source`（PiliPlus 用 `'pre-load'`）。
+    pub fn gaia_source(mut self, source: impl Into<String>) -> Self {
+        self.gaia_source = Some(source.into());
+        self
+    }
+
+    /// 设置 `isGaiaAvoided`（PiliPlus 用 `true`）。
+    ///
+    /// ⚠️ 这是**绕过服务端风控检查**的声明式参数。只在"确实已经处理过风控"的
+    /// 路径上用它 —— 也就是 [`crate::risk_control`] 已经跑过、或者本次是匿名
+    /// 的 `try_look` 提档请求。**不要**在普通登录请求上无脑带上：那样等于
+    /// 声明"这次没过风控"，而实际没过。
+    pub fn is_gaia_avoided(mut self, avoided: bool) -> Self {
+        self.is_gaia_avoided = Some(u8::from(avoided));
+        self
+    }
+
+    /// 设置 `web_location`（PiliPlus 用 `1315873`）。
+    pub fn web_location(mut self, location: u32) -> Self {
+        self.web_location = Some(location);
+        self
     }
 
     /// 设置请求的清晰度代码。
@@ -281,6 +325,18 @@ impl VideoPlayUrlParams {
             // 2 字符版本时匿名仍然只有 360P/480P。两个函数的区别见
             // `crate::misc::fingerprint::try_look_dm_img_pairs` 的文档。
             params.extend(crate::misc::try_look_dm_img_pairs());
+        }
+        if let Some(src) = &self.gaia_source {
+            params.push(("gaia_source", src.clone()));
+        }
+        if let Some(avoided) = self.is_gaia_avoided {
+            params.push(("isGaiaAvoided", avoided.to_string()));
+        }
+        if let Some(loc) = self.web_location {
+            params.push(("web_location", loc.to_string()));
+        }
+        if let Some(vb) = self.voice_balance {
+            params.push(("voice_balance", vb.to_string()));
         }
 
         params
