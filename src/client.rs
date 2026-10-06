@@ -617,13 +617,57 @@ impl BpiClient {
     /// [`Self::ensure_buvid_cookies`] 已保证 jar 含 buvid3；读到（未补齐或
     /// 种在别域）返回 None，调用方跳过 header。
     fn buvid3_from_jar(&self) -> Option<String> {
+        self.buvid_from_jar("buvid3")
+    }
+
+    /// 从 cookie jar 读取指定名字的 buvid 明文。
+    fn buvid_from_jar(&self, name: &str) -> Option<String> {
         let url = Url::parse(BILIBILI_URL).expect("static Bilibili URL is valid");
         let cookies = self.jar.cookies(&url)?;
-        let pairs = parse_cookie_pairs(cookies.to_str().ok()?);
+        let pairs = parse_cookie_pairs(cookies.to_str().ok()?).ok()?;
         pairs
-            .ok()?
             .into_iter()
-            .find_map(|(k, v)| (k.as_str() == "buvid3" && !v.is_empty()).then_some(v))
+            .find_map(|(k, v)| (k == name && !v.is_empty()).then_some(v))
+    }
+
+    /// 读取当前 jar 里的 `(buvid3, buvid4)` 明文对，供调用方**持久化设备指纹**。
+    ///
+    /// 存在的理由：[`Self::ensure_buvid_cookies`] 的快路径
+    /// （[`Self::has_buvid_cookies`]）要求 jar 里 **buvid3 与 buvid4 同时**
+    /// 非空，而调用方若想把"这台设备"跨进程复用，就需要先把这一对**读出来**
+    /// 落盘，下次启动再经 [`BpiClientBuilder::cookie`] 注回去（`build()` 会
+    /// 把 builder cookie 种进 jar，见其 `add_cookie_pairs`）。
+    ///
+    /// 只读 jar、**不做** [`Self::buvid3`] 那种「回退到 account」的兜底：成对
+    /// 指纹的语义就是"这两个值是同一次 `spi` 分配下来的"，从 account 单独取
+    /// buvid3 再和 jar 里的 buvid4 拼一对会得到**从未存在过的组合**，反而更糟。
+    ///
+    /// 只有一个非空时返回 `None`（宁可不复用，也不要复用半对）。
+    pub fn buvid_pair(&self) -> Option<(String, String)> {
+        Some((self.buvid_from_jar("buvid3")?, self.buvid_from_jar("buvid4")?))
+    }
+
+    /// 把一对已知 buvid 覆盖种进 cookie jar（不发起网络请求）。
+    ///
+    /// 用途：把 [`Self::clear_account`] 连带过期的设备指纹**原地补回同一对**。
+    /// `clear_account` 的 `AUTH_COOKIE_NAMES` 含 `buvid3`，登出后 jar 里的游客
+    /// 指纹被清空；若不补，宿主只能重新调 [`Self::ensure_buvid_cookies`]——
+    /// 那会向 `spi` 领**全新一对**，等于「每次登出都换一台设备」，与
+    /// 「同一台机器」的直觉相反，也会让 B 站侧看到同一用户反复以新设备出现。
+    ///
+    /// 覆盖语义（`add_cookie_str` 同名同域即替换）保证幂等：重复用同一对调用
+    /// 无副作用。
+    pub fn set_buvid_cookies(&self, buvid3: &str, buvid4: &str) {
+        if buvid3.is_empty() || buvid4.is_empty() {
+            return;
+        }
+        add_cookie_pairs(
+            &self.jar,
+            &[
+                ("buvid3".to_string(), buvid3.to_string()),
+                ("buvid4".to_string(), buvid4.to_string()),
+            ],
+        );
     }
 
     pub(crate) fn wbi_key_cache(&self) -> &WbiKeyCache {

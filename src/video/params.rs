@@ -1,4 +1,5 @@
 use crate::ids::{Aid, Bvid, Cid};
+use crate::misc::dm_img_query_pairs;
 use crate::{BpiError, BpiResult};
 
 /// 用 AV 数字 ID 或 BV 字符串 ID 标识一个 Bilibili 视频。
@@ -142,6 +143,7 @@ pub struct VideoPlayUrlParams {
     platform: String,
     high_quality: Option<u8>,
     try_look: Option<u8>,
+    dm_img: bool,
 }
 
 impl VideoPlayUrlParams {
@@ -166,6 +168,7 @@ impl VideoPlayUrlParams {
             platform: "pc".to_string(),
             high_quality: None,
             try_look: None,
+            dm_img: false,
         }
     }
 
@@ -211,6 +214,35 @@ impl VideoPlayUrlParams {
         self
     }
 
+    /// 附带四个 `dm_img_*` 风控辅助参数（`dm_img_list` / `dm_img_str` /
+    /// `dm_cover_img_str` / `dm_img_inter`），取值由
+    /// [`crate::misc::dm_img_query_pairs`] 生成。
+    ///
+    /// **它与 [`Self::try_look`] 是"两要素同时成立"才生效的组合**，不是各自独立的
+    /// 开关。匿名请求 `/x/player/wbi/playurl` 时，实测的必要性矩阵（同一视频、
+    /// 每格重复 2 轮结果一致）为：
+    ///
+    /// | 发的参数 | 匿名拿到的 `dash.video[].id` |
+    /// |---|---|
+    /// | 都不加 | `[16,32]`（360P/480P） |
+    /// | **只加** `try_look=1` | `[16,32]` — 无效 |
+    /// | **只加** 四个 `dm_img_*` | `[16,32]` — 无效 |
+    /// | `try_look=1` **+** 四个 `dm_img_*` | `[16,32,64,80]` — 720P + 1080P 解锁 |
+    ///
+    /// 且**四个一个都不能少**（单独抽掉 `dm_img_inter` 就退回 `[16,32]`）。
+    /// 只发 `try_look` 的做法之所以在别处"看起来有效"，是因为那些实现在 2026-05
+    /// 之后补上了 `dm_img_*`；抄旧版参数会复现"免登录 1080P 看不了"。
+    ///
+    /// 本方法只负责**把参数带上**；要不要发由调用方按登录态决定（已登录时 B 站按
+    /// 账号等级给流，多发无意义且可能干扰）。
+    ///
+    /// 这是一套启发式校验，B 站随时可能改判据（历史上已失效过两次）。因此它必须
+    /// 能**静默失败**：最坏情况就是退回 360P/480P，不会让播放本身出错。
+    pub fn dm_img(mut self, enabled: bool) -> Self {
+        self.dm_img = enabled;
+        self
+    }
+
     pub(crate) fn query_pairs(&self) -> Vec<(&'static str, String)> {
         let mut params = vec![("cid", self.cid.to_string())];
 
@@ -236,6 +268,12 @@ impl VideoPlayUrlParams {
         }
         if let Some(try_look) = self.try_look {
             params.push(("try_look", try_look.to_string()));
+        }
+        if self.dm_img {
+            // 四个必须**成组**出现，单独抽掉任何一个就整体失效（见 `dm_img`）。
+            // 它们在这里进入 `query_pairs`，因而会一并参与 WBI 签名——
+            // 这与调用方手写塞进 query 的做法不同，但正是 WBI 的既定形态。
+            params.extend(dm_img_query_pairs());
         }
 
         params
