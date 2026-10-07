@@ -1,19 +1,61 @@
 //! 视频排行
+//!
+//! # ⚠️ 端点存活状态（2026-10-07 用真实登录态逐个实测，非文档推断）
+//!
+//! | 端点 | 常量 | 实测结果 |
+//! |---|---|---|
+//! | `x/web-interface/ranking/v2` | [`RANKING_LIST_ENDPOINT`] | ✅ **可用**，匿名 `code=0` / 100 条，无需 WBI 签名。**分区浏览用这个** |
+//! | `x/web-interface/popular` | [`POPULAR_LIST_ENDPOINT`] | ✅ 可用 |
+//! | `x/web-interface/newlist` | [`REGION_NEWLIST_ENDPOINT`] | ❌ **不能按分区取内容**（详见下） |
+//! | `x/web-interface/dynamic/region` | [`REGION_DYNAMIC_ENDPOINT`] | ❌ **-404 已下线**（带 Cookie 也一样） |
+//! | `x/web-interface/dynamic/tag` | [`REGION_TAG_DYNAMIC_ENDPOINT`] | 疑似随上一条一起下线（未单独实测） |
+//! | `x/web-interface/newlist_rank` | [`REGION_NEWLIST_RANK_ENDPOINT`] | ⚠️ `code=0` 但 `data.result` 恒 `null`，登录态也不行 |
+//! | `x/web-interface/popular/series/one` | [`POPULAR_SERIES_ONE_ENDPOINT`] | ⚠️ `-352`（风控拒绝，未登录态必现） |
+//!
+//! ## `newlist` 为什么不能用来做分区浏览
+//!
+//! 社区文档（bilibili-API-collect）对它的评价是"**在 Web 端实际情况中被请求，
+//! 但似乎未在页面中显示，作用尚不清楚**"——它本来就不是分区浏览接口。
+//! 2026-10-07 实测确认它已彻底不按 `rid` 过滤：
+//!
+//! - `rid=0`（全部分区）：正常，`page.count` ≈ 636 万；
+//! - `rid=1`（动画）：返回的 `tname` 是「特摄 / 综合 / 同人·手书」——**别的分区的
+//!   二级分区**，且 `page.count` 恒为 `0`；
+//! - `rid>=217`：`archives` 直接是空数组。
+//!
+//! **仍在库里的理由**：`rid=0` 那条路还能用，且它没有更好的替代；调用方请自行
+//! 确认 `data.page.count > 0`，否则说明这个 `rid` 已经取不到内容。
+//!
+//! ## `ranking/v2` 的 rid 是新版分区号，与投稿的 tid 不是一套
+//!
+//! 实测可用的 14 个 rid 见 [`ranking::ZONES`]（1001 影视 / 1005 动画 / …）。
+//! 旧 rid（0/1/3/4/13/23/36/…）在这条链上**大多 -404**。
 
 pub(crate) const POPULAR_LIST_ENDPOINT: &str = "https://api.bilibili.com/x/web-interface/popular";
 pub(crate) const POPULAR_SERIES_LIST_ENDPOINT: &str =
     "https://api.bilibili.com/x/web-interface/popular/series/list";
+/// ⚠️ 实测 `-352`（风控），未登录态必现。见模块头存活表。
 pub(crate) const POPULAR_SERIES_ONE_ENDPOINT: &str =
     "https://api.bilibili.com/x/web-interface/popular/series/one";
 pub(crate) const POPULAR_PRECIOUS_ENDPOINT: &str =
     "https://api.bilibili.com/x/web-interface/popular/precious";
+/// ✅ 2026-10-07 实测可用：匿名 `code=0` / 100 条，**无需 WBI 签名**。
+/// 分区浏览（首页「分区」页）就走这条。rid 用新版号，见 [`ranking::ZONES`]。
 pub(crate) const RANKING_LIST_ENDPOINT: &str =
     "https://api.bilibili.com/x/web-interface/ranking/v2";
+/// ❌ **已下线**：2026-10-07 实测 `-404`（带 Cookie 亦然）。保留常量仅为让
+/// 编译期继续提示"这个端点没了"，任何新代码都别再用 [`super::client::
+/// VideoRankingClient::region_dynamic`]。
 pub(crate) const REGION_DYNAMIC_ENDPOINT: &str =
     "https://api.bilibili.com/x/web-interface/dynamic/region";
+/// ❌ **不能按分区取内容**（`rid` 被忽略、`page.count` 恒 0）。见模块头。
+/// `rid=0` 尚可用。分区浏览改用 [`RANKING_LIST_ENDPOINT`]。
 pub(crate) const REGION_NEWLIST_ENDPOINT: &str = "https://api.bilibili.com/x/web-interface/newlist";
+/// ⚠️ 实测 `code=0` 但 `data.result` 恒 `null`（带 Cookie 也一样）。
+/// 见模块头存活表。
 pub(crate) const REGION_NEWLIST_RANK_ENDPOINT: &str =
     "https://api.bilibili.com/x/web-interface/newlist_rank";
+/// 疑似随 [`REGION_DYNAMIC_ENDPOINT`] 一起下线（未单独实测，留待验证）。
 pub(crate) const REGION_TAG_DYNAMIC_ENDPOINT: &str =
     "https://api.bilibili.com/x/web-interface/dynamic/tag";
 
@@ -31,6 +73,9 @@ pub use params::{
     VideoRankingType, VideoRegionDynamicParams, VideoRegionNewListParams,
     VideoRegionNewListRankParams, VideoRegionTagDynamicParams,
 };
+
+/// 分区号表与排行榜条目类型。调用方一般只需要 `ZONES` / `RankingListData`。
+pub use ranking::{RankingListData, RankingOwner, RankingStat, RankingVideoItem, RankingZone, ZONES};
 
 #[cfg(test)]
 mod tests {
