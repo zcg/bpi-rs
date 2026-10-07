@@ -25,8 +25,13 @@ pub use index::{
     BangumiReviewList, BangumiReviewListParams, BangumiSeasonType, BangumiShortReviewParams,
     BangumiUserStatus,
 };
+pub use index::{
+    BangumiRankBadgeInfo, BangumiRankIconFont, BangumiRankItem, BangumiRankNewEp,
+    BangumiRankStat,
+};
 pub use params::{
     BangumiDetailId, BangumiDetailParams, BangumiInfoParams, BangumiSectionsParams,
     BangumiTimelineParams, BangumiVideoStreamId, BangumiVideoStreamParams,
 };
+pub use timeline::{BangumiTimelineDay, BangumiTimelineEpisode, BangumiTimelineType};
 pub use timeline_global::{BangumiTimelineGlobalDay, BangumiTimelineGlobalSeason};

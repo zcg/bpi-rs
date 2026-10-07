@@ -77,6 +77,10 @@ pub use params::{
 /// 分区号表与排行榜条目类型。调用方一般只需要 `ZONES` / `RankingListData`。
 pub use ranking::{RankingListData, RankingOwner, RankingStat, RankingVideoItem, RankingZone, ZONES};
 
+/// 热门流条目类型。**与上面的 `ranking` 分开**：`popular` 与
+/// `ranking/v2` 是两个独立端点，B站可以只改其中一个的字段。
+pub use popular::{PopularItem, PopularOwner, PopularStat};
+
 #[cfg(test)]
 mod tests {
     use super::*;

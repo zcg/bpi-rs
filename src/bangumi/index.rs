@@ -48,12 +48,116 @@ pub struct BangumiIndexResult {
 /// `/pgc/web/rank/list` 与 `/pgc/season/rank/web/list` 返回的载荷。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BangumiRankResult {
-    /// 榜单条目。
+    /// 榜单条目（实测 `season_type=1` 返回 99 条）。
     #[serde(default)]
-    pub list: Vec<serde_json::Value>,
-    /// 备注文本。
+    pub list: Vec<BangumiRankItem>,
+    /// 备注文本（实测恒为空串，调用方别当数据用）。
     #[serde(default)]
     pub note: String,
+}
+
+/// PGC 榜单条目。
+///
+/// 2026-10-07 补全字段：原先整条塞在 `Vec<Value>` 里，调用方拿不到任何
+/// 编译期帮助。字段形状来自对 `/pgc/web/rank/list?season_type=1` 的实测。
+///
+/// 保留 [`BangumiRankItem::inner`] 兜底 —— B站会加字段（实测已出现
+/// `ss_horizontal_cover` / `icon_font` 这类横向卡专用字段），`flatten` 到
+/// `Value` 能让调用方在不升级本 crate 的情况下先用上。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BangumiRankItem {
+    /// 剧集标题（如「名侦探柯南（中配）」）。
+    pub title: String,
+    /// 竖版封面（`http://`）。
+    pub cover: String,
+    /// 横版封面（`https://`）—— 横向卡片该用它，`cover` 会被拉成竖条。
+    #[serde(default)]
+    pub ss_horizontal_cover: Option<String>,
+    /// season_id（跳详情页用这个）。
+    pub season_id: i64,
+    /// 名次（1 起）。
+    #[serde(default)]
+    pub rank: i64,
+    /// 评分，形如 `"8.8分"`（**带「分」字**，不是纯数字）。
+    #[serde(default)]
+    pub rating: Option<String>,
+    /// 更新信息（封面 + `index_show` 如「更新至第1275话」）。
+    #[serde(default)]
+    pub new_ep: Option<BangumiRankNewEp>,
+    /// 计数。
+    #[serde(default)]
+    pub stat: Option<BangumiRankStat>,
+    /// 角标文字（如「大会员」「独家」）。
+    #[serde(default)]
+    pub badge: Option<String>,
+    /// 角标配色（`bg_color` / `text` / `bg_color_night`）。
+    #[serde(default)]
+    pub badge_info: Option<BangumiRankBadgeInfo>,
+    /// 播放量图标文本（形如「21.8亿」，已格式化好）。
+    #[serde(default)]
+    pub icon_font: Option<BangumiRankIconFont>,
+    /// 版权标记（实测恒为 `"bilibili"`）。
+    #[serde(default)]
+    pub copyright: Option<String>,
+    /// 全量字段兜底（见类型文档）。
+    #[serde(flatten)]
+    pub inner: serde_json::Value,
+}
+
+/// 更新信息。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BangumiRankNewEp {
+    #[serde(default)]
+    pub cover: String,
+    /// 形如「更新至第1275话」。
+    #[serde(default)]
+    pub index_show: String,
+}
+
+/// PGC 榜单计数。
+///
+/// ⚠️ **字段并非每个 `season_type` 都齐**：实测 `season_type=1` 只给
+/// `view` / `danmaku` / `follow` / `series_follow`，没有 `coin` / `reply`
+/// （那是普通视频的计数）。所以除 `view` 外全部是 `Option`。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BangumiRankStat {
+    /// 播放量。
+    #[serde(default)]
+    pub view: i64,
+    /// 弹幕数。
+    #[serde(default)]
+    pub danmaku: Option<i64>,
+    /// 追番数。
+    #[serde(default)]
+    pub follow: Option<i64>,
+    /// 系列追番数。
+    #[serde(default)]
+    pub series_follow: Option<i64>,
+}
+
+/// 角标配色。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BangumiRankBadgeInfo {
+    /// 浅色底。
+    #[serde(default)]
+    pub bg_color: String,
+    /// 深色底（`#D44E7D` 这类）。
+    #[serde(default)]
+    pub bg_color_night: String,
+    /// 角标文字。
+    #[serde(default)]
+    pub text: String,
+}
+
+/// 播放量图标文本。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BangumiRankIconFont {
+    /// 图标名（如 `playdata-square-line@500`）。
+    #[serde(default)]
+    pub name: String,
+    /// 已格式化的播放量（如「21.8亿」）。
+    #[serde(default)]
+    pub text: String,
 }
 
 /// `/pgc/view/web/season/user/status` 返回的载荷。
