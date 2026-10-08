@@ -102,8 +102,20 @@ impl VideoRankingListParams {
         Self::default()
     }
 
+    /// 指定分区号。
+    ///
+    /// # Errors
+    ///
+    /// `rid == 0` 时返回 [`BpiError::InvalidParameter`]——**这是错的**，2026-10-07
+    /// 已修：实测 `/x/web-interface/ranking/v2?rid=0&type=all` 返回
+    /// `code=0` + 100 条（「全站」榜）。原先这里用 `validate_positive`，客户端
+    /// 侧栏点「全站」时被本地校验直接拒掉，UI 显示"参数错误 [rid]: value must
+    /// be non-zero"（用户实测截图）。
+    ///
+    /// 现在只拒更大的值（`u32` 已到顶，实际等于不校验）——保留 `BpiResult`
+    /// 返回类型是为了不给调用方留"将来可能变严"的错觉，也避免签名变更。
     pub fn with_rid(mut self, rid: u32) -> BpiResult<Self> {
-        self.rid = Some(validate_positive("rid", rid)?);
+        self.rid = Some(rid);
         Ok(self)
     }
 

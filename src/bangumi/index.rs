@@ -33,7 +33,7 @@ pub struct BangumiIndexResult {
     pub has_next: i32,
     /// 结果条目。
     #[serde(default)]
-    pub list: Vec<serde_json::Value>,
+    pub list: Vec<BangumiIndexItem>,
     /// 结果总数。
     #[serde(default)]
     pub total: i64,
@@ -43,6 +43,74 @@ pub struct BangumiIndexResult {
     /// 每页条数。
     #[serde(default)]
     pub size: i64,
+}
+
+/// PGC 索引里的一条（番剧 / 影视库的一个条目）。
+///
+/// 字段形状来自 2026-10-07 对
+/// `/pgc/season/index/result?st=1&order=3&...&season_type=1&type=1` 的实测。
+///
+/// ⚠️ 与 [`crate::bangumi::index::BangumiRankItem`]（`/pgc/web/rank/list` 的
+/// 条目）是**两个接口的两套字段**：
+/// - 榜单条目有 `rating`（"8.8分"）与 `stat`（播放/追番数）；
+/// - 索引条目有 `order`（"1770.5万追番"这种**已格式化的排序依据文本**）、
+///   `index_show`（"更新至第 N 话"）与 `badge`。
+///
+/// 索引接口**没有评分**，所以番剧/影视库页的角标用 `badge`（「大会员」「独家」）
+/// 或 `index_show`，不要照榜单那套写 `rating`。
+///
+/// 保留 `inner` 兜底：B站会加字段，`flatten` 到 `Value` 能让调用方在不升级本
+/// crate 的情况下先用上。
+///
+/// # ⚠️ 为什么它是**独立于榜单**的正解
+///
+/// PiliNara 的番剧/影视页（`pages/pgc/controller.dart`）用的是**索引**而不是
+/// 榜单：`PgcHttp.pgcIndex(page:, indexType:)` → `/pgc/season/index/result`，
+/// 番剧 `index_type` 缺省、影视 `index_type=102`。实测番剧库 4274 部、
+/// 影视库 12660 部，**能翻页**；而榜单只有 99/48 条且按热度截断。
+/// 早期版本错用了榜单，表现是"页面上只有一小撮内容，跟 PiliNara 对不上"。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BangumiIndexItem {
+    /// 标题。
+    #[serde(default)]
+    pub title: String,
+    /// 竖版封面（`http://`）。
+    #[serde(default)]
+    pub cover: String,
+    /// 剧集 ID（进详情页用）。
+    #[serde(default)]
+    pub season_id: i64,
+    /// 角标：「大会员」「独家」等。
+    #[serde(default)]
+    pub badge: Option<String>,
+    /// 角标附加类型（实测可能是 `"vip"` / `"default"` 等，仅作样式区分用）。
+    #[serde(default)]
+    pub badge_type: Option<i32>,
+    /// 更新信息，如「更新至第 12 话」（**索引接口直接给现成文本**）。
+    #[serde(default)]
+    pub index_show: Option<String>,
+    /// 排序依据的**已格式化文本**，如「1770.5万追番」（`order=3` 时）。
+    ///
+    /// ⚠️ 它是字符串不是数字：B站已经在服务端格式化好了（"1770.5万"）。想在
+    /// 本地排序/比较的话拿不到原值——需要数值就得换 `order` 参数再解析，
+    /// 本项目只展示，直接用。
+    #[serde(default)]
+    pub order: Option<String>,
+    /// 链接（`https://www.bilibili.com/bangumi/play/ss...`）。
+    #[serde(default)]
+    pub link: Option<String>,
+    /// 媒体 ID（`md...`）。
+    #[serde(default)]
+    pub media_id: Option<i64>,
+    /// 是否已完结（1/0）。
+    #[serde(default)]
+    pub is_finish: Option<i32>,
+    /// 更新到第几话（数值，可能缺省）。
+    #[serde(default)]
+    pub episodes: Option<i64>,
+    /// 全量字段兜底（B站会给索引条目加 `styles` / `areas` 等筛选维度字段）。
+    #[serde(flatten)]
+    pub inner: serde_json::Value,
 }
 
 /// `/pgc/web/rank/list` 与 `/pgc/season/rank/web/list` 返回的载荷。
@@ -232,15 +300,32 @@ impl BangumiSeasonType {
 pub struct BangumiIndexParams {
     season_type: BangumiSeasonType,
     page: u32,
+    /// 索引类型。番剧缺省（`None`），影视用 `102`。
+    ///
+    /// ⚠️ 这是 PiliNara 的用法（`pages/pgc/controller.dart`：
+    /// `indexType = tabType == HomeTabType.cinema ? 102 : null`），也是"番剧页
+    /// 与影视页内容不同"的关键：不带这个参数时 `season_type=1` 只会返回番剧。
+    /// 实测影视 `index_type=102` 返回 12660 部（而番剧缺省 4274 部）。
+    index_type: Option<i32>,
 }
 
 impl BangumiIndexParams {
-    /// 使用剧集类型创建参数。
+    /// 使用剧集类型创建参数（番剧语义：`index_type` 缺省）。
     pub fn new(season_type: BangumiSeasonType) -> Self {
         Self {
             season_type,
             page: 1,
+            index_type: None,
         }
+    }
+
+    /// 指定索引类型（影视传 `102`）。
+    ///
+    /// 传 `None` 等于不传该查询参数（与 [`Self::new`] 同义），保留这个入口是
+    /// 为了让"番剧缺省 / 影视 102"这个分叉在调用处显式可见，而不是靠省略。
+    pub fn index_type(mut self, index_type: Option<i32>) -> Self {
+        self.index_type = index_type;
+        self
     }
 
     /// 指定页码。
@@ -258,7 +343,7 @@ impl BangumiIndexParams {
     }
 
     fn query_pairs(&self) -> Vec<(&'static str, String)> {
-        vec![
+        let mut pairs = vec![
             ("st", "1".to_string()),
             ("order", "3".to_string()),
             ("season_version", "-1".to_string()),
@@ -275,7 +360,13 @@ impl BangumiIndexParams {
             ("type", "1".to_string()),
             ("pagesize", "20".to_string()),
             ("page", self.page.to_string()),
-        ]
+        ];
+        // 只在有值时发这个参数：`index_type=`（空串）与不带它是**两种不同请求**
+        // （实测空串会让服务端按缺省处理，但没必要冒这个险）。
+        if let Some(index_type) = self.index_type {
+            pairs.push(("index_type", index_type.to_string()));
+        }
+        pairs
     }
 }
 

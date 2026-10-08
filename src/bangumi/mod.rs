@@ -26,8 +26,8 @@ pub use index::{
     BangumiUserStatus,
 };
 pub use index::{
-    BangumiRankBadgeInfo, BangumiRankIconFont, BangumiRankItem, BangumiRankNewEp,
-    BangumiRankStat,
+    BangumiIndexItem, BangumiRankBadgeInfo, BangumiRankIconFont, BangumiRankItem,
+    BangumiRankNewEp, BangumiRankStat,
 };
 pub use params::{
     BangumiDetailId, BangumiDetailParams, BangumiInfoParams, BangumiSectionsParams,

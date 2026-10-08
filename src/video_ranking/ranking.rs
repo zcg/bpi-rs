@@ -30,6 +30,11 @@ pub struct RankingZone {
 /// 全部 14 个分区（顺序与 PiliNara 一致，与用户看到的侧栏顺序一致）。
 ///
 /// 旧 rid（0/1/3/4/13/23/36/…）在这套端点上**大多 -404**，别再用。
+///
+/// ⚠️ 这里**不含「全站」**：全站是 `rid=0`（实测 `/ranking/v2?rid=0&type=all`
+/// 返回 100 条），但它不是"某个分区"，所以不占 `ZONES` 的一格——客户端侧栏要
+/// 把「全站」列在第一位时自己补（`RankingZone::name_of(0)` 返回 `"分区"`，
+/// 靠它显示名字会得到错的文案）。
 pub const ZONES: &[RankingZone] = &[
     RankingZone { rid: 1001, name: "影视" },
     RankingZone { rid: 1002, name: "娱乐" },
