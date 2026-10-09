@@ -35,6 +35,7 @@ src/doc
 
 account.toml
 .ace-tool/
+.commandcode/
 
 # Local multi-session work notes
 /flightdeck/
