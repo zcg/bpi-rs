@@ -554,7 +554,9 @@
 | `like_detail` | GET | `https://api.bilibili.com/x/msgfeed/like_detail` | 获取单条点赞消息的点赞人列表。 |
 | `set_feed_notice` | POST | `https://api.bilibili.com/x/msgfeed/notice` | 设置单条消息的通知状态（开启或关闭）。 |
 | `delete_sys_notify` | POST | `https://message.bilibili.com/x/sys-msg/del_notify_list` | 删除系统通知。 |
-| `send` | POST | `https://api.vc.bilibili.com/web_im/v1/web_im/send_msg` | 发送私信并返回标准 payload 结果。 |
+| `send` | POST | `https://api.vc.bilibili.com/web_im/v1/web_im/send_msg` | 发送私信（mutating），需要 Cookie、CSRF 和 WBI；不会自动重试。 |
+| `sessions` | GET | `https://api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions` | 获取一页全部会话（private-read），不会确认已读。 |
+| `session_messages` | GET | `https://api.vc.bilibili.com/svr_sync/v1/svr_sync/fetch_session_msgs` | 获取一页用户私信（private-read），保持服务端顺序，不自动翻页或标记已读。 |
 | `remove_session` | POST | `https://api.vc.bilibili.com/session_svr/v1/session_svr/remove_session` | 删除会话（WBI 签名表单）。 |
 | `set_session_top` | POST | `https://api.vc.bilibili.com/session_svr/v1/session_svr/set_top` | 置顶或取消置顶会话（WBI 签名表单）。 |
 | `ack_session` | GET | `https://api.vc.bilibili.com/session_svr/v1/session_svr/update_ack` | 将会话消息标记为已读（WBI 签名 query）。 |
@@ -751,4 +753,4 @@
 
 ---
 
-共 597 个公开方法。
+共 599 个公开方法。

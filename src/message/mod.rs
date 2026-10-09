@@ -20,5 +20,10 @@ pub use params::{
 };
 pub use private_msg::MessageSendParams;
 pub use session::{
-    ImReportParams, MsgDndParams, SessionPushParams, SessionTalkerParams, SessionTopAction,
+    ImReportParams, MessagePrivateMessage, MessageSession, MessageSessionListType,
+    MessageSessionMessagesData, MessageSessionMessagesParams, MessageSessionsData,
+    MessageSessionsParams, MsgDndParams, SessionPushParams, SessionTalkerParams, SessionTopAction,
 };
+
+#[cfg(test)]
+mod private_contract_tests;

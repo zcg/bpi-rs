@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0
+
+- 新增直播实时弹幕 WebSocket `message_stream`：wss 接入点、认证与游客 buvid 补齐；`recommend()` 支持分页。
+- 播放地址免登录提档逐字对齐 PiliPlus 请求参数；新增 `buvid_pair`、`set_buvid_cookies` 与 `VideoPlayUrlParams::dm_img`。
+- 风控独立分类：`v_voucher` 改为全接口默认检测，支持 gaia 人机验证后自动重放恢复；空间投稿、搜索等接口补齐防风控参数。
+- 对齐 PiliPlus 补齐 APP 签名与公共参数、字幕与搜索 API、动态转发原文（`DynamicItem.orig`）等缺口。
+- 新增消息中心扩展接口：@ 我的、收到的赞、系统通知及对应写操作；补充会话管理与免打扰设置。
+- 补全番剧 PGC 榜单与热门流、视频排行榜 `ranking/v2` 字段，加入新版分区号表并标注失效端点。
+- 新增 `sponsorblock` 模块；`fav`、`misc`、`user` feature 依赖 `login` 的 APP 签名参数。
+
+## 0.3.1
+
+- 新增私信会话列表和用户消息记录读取，支持分类、时间/序列号游标与 1–100 条分页；不自动翻页或标记已读。
+- 正式对齐文本/图片私信发送契约，文本保留换行和首尾空白，按嵌套 JSON UTF-8 编码限制 2000 字节；发送不重试。
+- 兼容私信空页、未知消息类型、历史缺省字段，以及会话最近消息为 null 或缺失；三端共用私信脱敏契约样例。
+- 兼容课程无优惠券/折扣描述和省略画质字段的响应，保留 DRM、HLS 与试看元数据；仅解析元数据，不提供媒体解密。
+- 私信身份、设备、正文和凭据保持日志及默认调试输出脱敏。
+- Rust 特有：升级 reqwest、quick-xml 等依赖，最低 Rust 版本调整为 1.88；客户端和构造器 Debug 不输出凭据。
+- 课程 coupon 改为可选模型；该兼容修复会影响直接访问该字段的调用方。
+
 ## 0.3.0
 
 - **破坏性变更**：`DashFlac.audio` 改为 `Option<DashStream>`，与上游 FLAC 单对象/`null` 形态一致；`BangumiDetailResult.total` 与 `BangumiPendant.pid` 改为有符号整数，以保留负数哨兵。
