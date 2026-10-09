@@ -198,7 +198,7 @@ fn base64_encode_random_string(min_len: usize, max_len: usize) -> String {
     let span = max_len.saturating_sub(min_len).saturating_add(1);
     let len = min_len + (next_random() % span as u64) as usize;
     let bytes: Vec<u8> = (0..len)
-        .map(|_| (0x26 + (next_random() % 0x59) as u8) as u8)
+        .map(|_| 0x26 + (next_random() % 0x59) as u8)
         .collect();
     let encoded = base64_encode(&bytes);
     // 砍掉尾部 2 字符（PiliPlus 同款）。用 saturating 以防极短输入。
@@ -210,8 +210,7 @@ fn base64_encode_random_string(min_len: usize, max_len: usize) -> String {
 /// `base64` 0.22 虽已在依赖树里，但加进 `[dependencies]` 就要动
 /// `Cargo.toml`，为 20 行确定逻辑不值得。
 fn base64_encode(data: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
         // 3 字节 → 一个 u32（大端），不足处补 0
@@ -284,9 +283,10 @@ mod tests {
                 .map(|(_, v)| v.clone())
                 .unwrap_or_default()
         };
-        for (name, bytes_lo, bytes_hi) in
-            [("dm_img_str", 16usize, 64usize), ("dm_cover_img_str", 32, 128)]
-        {
+        for (name, bytes_lo, bytes_hi) in [
+            ("dm_img_str", 16usize, 64usize),
+            ("dm_cover_img_str", 32, 128),
+        ] {
             let v = get(name);
             // base64(n 字节) = ceil(n/3)*4 字符，再砍尾 2 → 至少 ceil(n/3)*4 - 2
             let lo = bytes_lo.div_ceil(3) * 4 - 2;
@@ -305,7 +305,10 @@ mod tests {
             assert!(!v.contains('%'), "{name} 不能含 %（PiliPlus 注释明确说明）");
         }
         assert_eq!(get("dm_img_list"), "[]");
-        assert_eq!(get("dm_img_inter"), r#"{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"#);
+        assert_eq!(
+            get("dm_img_inter"),
+            r#"{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"#
+        );
     }
 
     /// base64 实现的标准向量（RFC 4648 §10）。错了会静默产出"看起来像"的串。

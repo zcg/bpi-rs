@@ -644,7 +644,10 @@ impl BpiClient {
     ///
     /// 只有一个非空时返回 `None`（宁可不复用，也不要复用半对）。
     pub fn buvid_pair(&self) -> Option<(String, String)> {
-        Some((self.buvid_from_jar("buvid3")?, self.buvid_from_jar("buvid4")?))
+        Some((
+            self.buvid_from_jar("buvid3")?,
+            self.buvid_from_jar("buvid4")?,
+        ))
     }
 
     /// 把一对已知 buvid 覆盖种进 cookie jar（不发起网络请求）。

@@ -36,20 +36,62 @@ pub struct RankingZone {
 /// 把「全站」列在第一位时自己补（`RankingZone::name_of(0)` 返回 `"分区"`，
 /// 靠它显示名字会得到错的文案）。
 pub const ZONES: &[RankingZone] = &[
-    RankingZone { rid: 1001, name: "影视" },
-    RankingZone { rid: 1002, name: "娱乐" },
-    RankingZone { rid: 1003, name: "音乐" },
-    RankingZone { rid: 1004, name: "舞蹈" },
-    RankingZone { rid: 1005, name: "动画" },
-    RankingZone { rid: 1007, name: "鬼畜" },
-    RankingZone { rid: 1008, name: "游戏" },
-    RankingZone { rid: 1010, name: "知识" },
-    RankingZone { rid: 1012, name: "科技" },
-    RankingZone { rid: 1013, name: "汽车" },
-    RankingZone { rid: 1014, name: "时尚" },
-    RankingZone { rid: 1018, name: "运动" },
-    RankingZone { rid: 1020, name: "美食" },
-    RankingZone { rid: 1024, name: "动物" },
+    RankingZone {
+        rid: 1001,
+        name: "影视",
+    },
+    RankingZone {
+        rid: 1002,
+        name: "娱乐",
+    },
+    RankingZone {
+        rid: 1003,
+        name: "音乐",
+    },
+    RankingZone {
+        rid: 1004,
+        name: "舞蹈",
+    },
+    RankingZone {
+        rid: 1005,
+        name: "动画",
+    },
+    RankingZone {
+        rid: 1007,
+        name: "鬼畜",
+    },
+    RankingZone {
+        rid: 1008,
+        name: "游戏",
+    },
+    RankingZone {
+        rid: 1010,
+        name: "知识",
+    },
+    RankingZone {
+        rid: 1012,
+        name: "科技",
+    },
+    RankingZone {
+        rid: 1013,
+        name: "汽车",
+    },
+    RankingZone {
+        rid: 1014,
+        name: "时尚",
+    },
+    RankingZone {
+        rid: 1018,
+        name: "运动",
+    },
+    RankingZone {
+        rid: 1020,
+        name: "美食",
+    },
+    RankingZone {
+        rid: 1024,
+        name: "动物",
+    },
 ];
 
 impl RankingZone {
